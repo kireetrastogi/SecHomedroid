@@ -13,8 +13,10 @@ Serves the dashboard and `/vendor`, `/guides`, `/favicon.svg` from `app/src/main
 the page calls with fixtures from `fixtures.cjs` (mutable, in-memory; metrics vary). Unknown routes are logged and answered with 404 JSON.
 
 Notable endpoints: settings (`sshPort`, `appsDns` validation), `modules/<id>/update`, cluster pairing, Wake on LAN, IPCam, AI, files, terminal
-WebSocket, and `GET/PUT/DELETE /api/ui/prefs` (JSON object up to 256 KB; writes need the `X-Homedroid-Request: 1` header and return the saved
-object with `updated`).
+WebSocket, `GET/PUT/DELETE /api/ui/prefs` (JSON object up to 256 KB; writes need the `X-Homedroid-Request: 1` header and return the saved
+object with `updated`), and `GET/POST /api/tokens` plus `DELETE /api/tokens/<id>` (API tokens: managed only with a browser session on this
+phone; `hdt_` tokens work as `Authorization: Bearer`, read tokens only for GET and never the terminal). The mock also still takes
+`Authorization: Bearer <password>` so its tests can log in; the phone no longer does.
 
 `visual-check.cjs` is optional browser QA (needs a Playwright module and Chrome). `node --test tests/` covers the server shapes.
 

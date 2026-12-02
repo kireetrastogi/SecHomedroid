@@ -1401,6 +1401,20 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
         <div class="row ipcam-actions"><button class="btn primary" id="saveSettings" type="submit">Save settings</button></div>
         <div id="settingsMessage" role="status"></div>
       </form>
+      <h2>API tokens</h2>
+      <div class="card" id="apiTokensBox">
+        <div class="pad hint">For scripts and other programs on this phone's API: send a token as <code>Authorization: Bearer hdt_…</code>. The dashboard password isn't accepted that way. A read token can only look; an admin token can do what you can here, except manage tokens.</div>
+        <div id="apiTokenNew"></div>
+        <div id="apiTokenList"></div>
+        <form id="apiTokenForm" class="pad" style="border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px">
+          <div class="ai-row">
+            <label class="field">Name<input name="name" maxlength="40" required placeholder="backup script" autocomplete="off" spellcheck="false"></label>
+            <label class="field">It can<select name="scope"><option value="read">Read only</option><option value="admin">Do everything (admin)</option></select></label>
+            <label class="field">Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
+          </div>
+          <div class="row"><button class="btn primary" type="submit">Make token</button></div>
+        </form>
+      </div>
       <h2>Appearance</h2>
       <div class="card pad ipcam-stack" id="appearanceBox">
         <div class="row"><div class="grow"><div style="font-weight:600" data-appear-summary>Theme, layout and fonts</div><div class="hint">Layouts, 13 themes, fonts, widgets and OLED burn-in care. Saved on this phone, so every browser gets the same look.</div></div>
@@ -3976,6 +3990,15 @@ const ACT = {
   termStart, termStop,
   termKind(b) { setSeg(b); term.kind = b.dataset.kind; if (term.ws) { termStop(); termStart(); } },
   histKind(b) { setSeg(b); term.histKind = b.dataset.kind; $('#histList')._html = null; refresh(); },
+  async revokeApiToken(b) {
+    const r = await ask({title: `Revoke ${b.dataset.name}?`, text: 'Scripts using it stop working at once, including a terminal opened with it.', confirm: 'Revoke', danger: true});
+    if (!r) return;
+    try {
+      drawApiTokens((await api(`tokens/${encodeURIComponent(b.dataset.id)}`, {local: true, method: 'DELETE'})).tokens);
+      setHTML($('#apiTokenNew'), '');
+      toast('Token revoked');
+    } catch (e) { toast(e.message, true); }
+  },
   async removeKey(b) {
     const r = await ask({title: `Remove ${b.dataset.name}?`, text: 'It can no longer log in over SSH. Sessions already open stay open.', confirm: 'Remove', danger: true});
     if (r) run(api(`ssh/keys?fingerprint=${encodeURIComponent(b.dataset.fp)}`, {method: 'DELETE'}), 'Key removed');
@@ -7394,6 +7417,7 @@ const settingsDirty = new Set();
 $('#settingsForm').oninput = e => { if (e.target.id) settingsDirty.add(e.target.id); };
 async function renderSettings() {
   renderUpdate();
+  renderApiTokens();
   if (settingsLoaded) return;
   try {
     const data = await api('settings');
@@ -7420,6 +7444,40 @@ $('#settingsForm').onsubmit = async e => {
     $('#settingsMessage').textContent = password ? 'Settings saved. Other sessions have been signed out. The phone now shows the new password.' : 'Settings saved';
   } catch (err) { $('#settingsMessage').textContent = err.message; }
   finally { $('#saveSettings').disabled = false; }
+};
+
+// ---- API tokens --------------------------------------------------------------------------
+// Always this phone's (local): tokens are made and revoked only from a browser logged in here.
+const API_TOKEN_SCOPES = {read: 'Read only', admin: 'Admin'};
+function drawApiTokens(tokens) {
+  const when = t => t ? dateFmt.format(t) : '';
+  setHTML($('#apiTokenList'), tokens.map(t => {
+    const state = t.expired ? `<span style="color:var(--bad)">Expired ${esc(when(t.expires))}</span>`
+      : t.expires ? `Expires ${esc(when(t.expires))}` : 'Never expires';
+    return `<div class="item">
+      <span class="ficon">${icon('key')}</span>
+      <div class="grow"><div class="name ellipsis">${esc(t.name)} <span class="hint">· ${esc(API_TOKEN_SCOPES[t.scope] || t.scope)}</span></div>
+        <div class="hint">Made ${esc(when(t.created))} · ${state} · ${t.lastUsed ? 'last used ' + esc(when(t.lastUsed)) : 'never used'}</div></div>
+      <div class="acts"><button class="btn ghost sm icon danger" data-act="revokeApiToken" data-id="${esc(t.id)}" data-name="${esc(t.name)}" title="Revoke" aria-label="Revoke ${esc(t.name)}">${icon('trash')}</button></div>
+    </div>`;
+  }).join('') || `<div class="empty">${icon('key')}<div>No API tokens: scripts can't use this phone's API.</div></div>`);
+}
+async function renderApiTokens() {
+  try { drawApiTokens((await api('tokens', {local: true})).tokens || []); }
+  catch (e) { setHTML($('#apiTokenList'), `<div class="pad">${notice('bad', esc(e.message))}</div>`); }
+}
+$('#apiTokenForm').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    const r = await api('tokens', {local: true, method: 'POST', body: {name: f.elements.name.value, scope: f.elements.scope.value, days: Number(f.elements.days.value)}});
+    drawApiTokens(r.tokens);
+    // Shown this once: only its hash is kept.
+    setHTML($('#apiTokenNew'), `<div class="pad ipcam-stack">${notice('info', '<b>Copy the token now.</b> It is shown only this once; if you lose it, revoke it and make another.')}${copyLine(r.token, 'Token copied')}</div>`);
+    f.reset();
+  } catch (err) { toast(err.message, true); }
+  finally { btn.disabled = false; }
 };
 
 // ---- App updates -----------------------------------------------------------------------
