@@ -80,7 +80,7 @@ export function which(name, envPath = process.env.PATH ?? '', platform = process
 }
 
 /** Commands the media-stack helper tests need from the shell (see tests/media-stack.test.cjs). */
-export const POSIX_TOOLS = ['curl', 'jq', 'flock', 'sleep', 'sed'];
+export const POSIX_TOOLS = ['curl', 'jq', 'flock', 'sleep', 'sed', 'openssl', 'awk', 'od'];
 
 /**
  * Git for Windows' usr/bin directories (sh and coreutils), found through git itself or the usual

@@ -9,6 +9,8 @@
 #   media-stack libraries       add the Movies and Shows libraries to Jellyfin
 #   media-stack tag             tag Prowlarr's new indexers for the Cloudflare solver (also runs every 15 s inside Prowlarr)
 #   media-stack keys            show the API keys
+#   media-stack qbittorrent     start qBittorrent with Homedroid's Web UI login (set once)
+#   media-stack torrent ...     the torrent command (add magnets or .torrent URLs, list)
 #
 # Connections made, each only once and only if missing, so changes made in the apps are kept:
 #   Radarr, Sonarr  -> qBittorrent and/or aria2 (download clients), /media/Movies or /media/Shows (root folder)
@@ -162,12 +164,135 @@ call() { # app method path [json]
 up() { installed "$1" && call "$1" GET /system/status >/dev/null 2>&1; }
 wait_up() { i=0; until up "$1"; do i=$((i + 1)); [ $i -gt 120 ] && return 1; sleep 5; done; }
 flare_up() { curl -fsS -m 5 -o /dev/null "$FLARE/health" 2>/dev/null; } # the Cloudflare solver module, inside the app
-qbt_up() { [ -x "$R/usr/bin/qbittorrent-nox" ] && curl -fsS -m 5 -o /dev/null "$QBT/api/v2/app/version" 2>/dev/null; }
+# Up means answering, logged in or not: with its login on, qBittorrent answers 403 until then.
+qbt_up() {
+  [ -x "$R/usr/bin/qbittorrent-nox" ] || return 1
+  c=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$QBT/api/v2/app/version" 2>/dev/null)
+  [ "$c" = 200 ] || [ "$c" = 403 ]
+}
 aria2_secret() { sed -n 's/^rpc-secret=//p' "$R/var/lib/aria2/aria2.conf" 2>/dev/null; }
 aria2_up() {
   [ -x "$R/usr/bin/aria2c" ] || return 1
   jq -nc --arg t "token:$(aria2_secret)" '{jsonrpc: "2.0", id: "media-stack", method: "aria2.getVersion", params: [$t]}' |
     curl -fsS -m 5 -o /dev/null --data-binary @- "$ARIA2/jsonrpc" 2>/dev/null
+}
+
+# --- qBittorrent's Web UI login ------------------------------------------------------------------
+# qBittorrent used to skip its login for connections from this phone (WebUI\LocalHostAuth=false).
+# Every app on the phone, and a tunnel or proxy to it, connects from this phone, so that left the
+# Web UI open. Homedroid now sets a random password once (stored as qBittorrent's own PBKDF2-SHA512
+# hash, with the password itself kept here for the helper), turns the login back on for this phone,
+# and logs in for the torrent command and for Radarr, Sonarr and Prowlarr. A password the user set
+# in qBittorrent themselves is left alone, along with the rest of its login settings.
+QBT_CONF="$R/var/lib/qbittorrent/qBittorrent/config/qBittorrent.conf"
+QBT_PASS="$R/var/lib/qbittorrent/.homedroid-webui-password"
+qbt_password() { cat "$QBT_PASS" 2>/dev/null; }
+
+# The settings line qBittorrent reads: base64(16-byte salt):base64(PBKDF2-HMAC-SHA512, 100000 rounds, 64 bytes).
+qbt_hash() { # password -> @ByteArray(salt:key)
+  t=$(mktemp -d) || return 1
+  openssl rand -out "$t/salt" 16 &&
+    openssl kdf -keylen 64 -kdfopt digest:SHA512 -kdfopt pass:"$1" \
+      -kdfopt hexsalt:"$(od -An -tx1 "$t/salt" | tr -d ' \n')" -kdfopt iter:100000 -binary -out "$t/key" PBKDF2 &&
+    echo "@ByteArray($(openssl base64 -A -in "$t/salt"):$(openssl base64 -A -in "$t/key"))"
+  s=$?
+  rm -rf "$t"
+  return $s
+}
+
+qbt_secure() {
+  [ -s "$QBT_PASS" ] && return 0
+  [ -e "$QBT_CONF" ] || return 1
+  if grep -q '^WebUI\\Password_PBKDF2=' "$QBT_CONF"; then
+    log "qBittorrent has a password set in its Web UI; Homedroid leaves its login settings as they are"
+    return 1
+  fi
+  command -v openssl >/dev/null 2>&1 || apk add --no-cache openssl >/dev/null 2>&1 ||
+    { log "openssl is missing, so qBittorrent keeps its temporary password"; return 1; }
+  pw=$(openssl rand -hex 16) && hash=$(qbt_hash "$pw") || { log "could not set qBittorrent's password"; return 1; }
+  # Ours go right under [Preferences]; any earlier login lines go. qBittorrent rewrites the file
+  # on exit, so this only works before it starts.
+  grep -q '^\[Preferences\]' "$QBT_CONF" || printf '\n[Preferences]\n' >> "$QBT_CONF"
+  L1="WebUI\\Password_PBKDF2=\"$hash\"" L2='WebUI\Username=admin' L3='WebUI\LocalHostAuth=true' \
+    awk '/^WebUI\\(Password_PBKDF2|Username|LocalHostAuth)=/ { next }
+      { print }
+      /^\[Preferences\]/ && !done { print ENVIRON["L1"]; print ENVIRON["L2"]; print ENVIRON["L3"]; done = 1 }' \
+    "$QBT_CONF" > "$QBT_CONF.new" && mv "$QBT_CONF.new" "$QBT_CONF" || return 1
+  (umask 077 && printf '%s\n' "$pw" > "$QBT_PASS")
+  log "qBittorrent now asks for its password, also for apps on this phone"
+}
+
+# Logs in with Homedroid's password, if there is one, into the cookie jar $QBT_JAR.
+qbt_login() {
+  QBT_JAR=$(mktemp) || return 1
+  pw=$(qbt_password)
+  [ -z "$pw" ] && return 0 # the user's own password: qBittorrent is as they set it up
+  curl -fsS -m 10 -c "$QBT_JAR" --data-urlencode username=admin --data-urlencode "password=$pw" \
+    "$QBT/api/v2/auth/login" 2>/dev/null | grep -q '^Ok'
+}
+
+# The torrent command; /usr/local/bin/torrent hands over to this.
+qbt_torrent() {
+  case ${1:-} in
+  ''|-h|--help)
+    echo 'torrent <magnet or .torrent URL>...   add, downloading pieces in order'
+    echo 'torrent list                          show progress'
+    exit 2 ;;
+  esac
+  qbt_up || { echo 'qBittorrent is not running: start the server in the Homedroid app.' >&2; exit 1; }
+  qbt_login || { rm -f "$QBT_JAR"; echo "qBittorrent didn't take Homedroid's password; was it changed in its Web UI?" >&2; exit 1; }
+  trap 'rm -f "$QBT_JAR"' EXIT
+  if [ "$1" = list ]; then
+    curl -fsS -b "$QBT_JAR" "$QBT/api/v2/torrents/info" | jq -r '.[] | "\(.progress * 100 | floor)%\t\(.state)\t\(.name)"'
+    exit
+  fi
+  for link do
+    curl -fsS -b "$QBT_JAR" -F "urls=$link" -F sequentialDownload=true -F firstLastPiecePrio=true \
+      "$QBT/api/v2/torrents/add" >/dev/null && echo "Added: $link"
+  done
+}
+
+# Older installs wrote the whole torrent command, which can't log in; swap in the stub.
+qbt_torrent_stub() {
+  f="$R/usr/local/bin/torrent"
+  [ -e "$f" ] && ! grep -q 'api=http://127.0.0.1:8081' "$f" && return 0
+  mkdir -p "$(dirname "$f")"
+  cat > "$f" <<'SH'
+#!/bin/sh
+# torrent <magnet or .torrent URL>...   add, downloading pieces in order
+# torrent list                          show progress
+# Written by Homedroid's qBittorrent module; Homedroid's media-stack helper logs in and does the work.
+exec /usr/local/lib/homedroid/media-stack torrent "$@"
+SH
+  chmod +x "$f"
+}
+
+run_qbittorrent() {
+  qbt_secure
+  qbt_torrent_stub
+  # The module card shows the login from this line, like qBittorrent's own temporary-password line.
+  [ -s "$QBT_PASS" ] && echo "Web UI login: admin / $(qbt_password)"
+  exec "$R/usr/bin/qbittorrent-nox" --profile="$R/var/lib/qbittorrent" --confirm-legal-notice
+}
+
+# Connections made before qBittorrent had a password: give them the login, once per app.
+qbt_relink() { # app
+  pw=$(qbt_password)
+  [ -n "$pw" ] || return 0
+  m="$R/var/lib/$1/.homedroid-qbittorrent-login"
+  [ -e "$m" ] && return 0
+  list=$(call "$1" GET /downloadclient) || return 1
+  printf '%s' "$list" | jq -c --arg pw "$pw" '.[]
+    | select(.implementation == "QBittorrent"
+      and any(.fields[]; .name == "host" and .value == "127.0.0.1")
+      and any(.fields[]; .name == "port" and .value == 8081)
+      and any(.fields[]; .name == "username" and (.value // "") == ""))
+    | .fields = [.fields[] | if .name == "username" then .value = "admin" elif .name == "password" then .value = $pw else . end]' |
+    while IFS= read -r c; do
+      call "$1" PUT "/downloadclient/$(printf '%s' "$c" | jq -r .id)?forceSave=true" "$c" >/dev/null || exit 1
+      log "$(title "$1") now logs in to qBittorrent"
+    done || return 1
+  touch "$m"
 }
 
 # A provider from the app's schema with the given fields set, as JSON. $4 is a jq object.
@@ -193,8 +318,11 @@ once() { # app what step...
 add_qbittorrent() { # app category-field category
   qbt_up || return 2
   has_named "$1" /downloadclient qBittorrent && return 0
+  # Homedroid's login when it set one; empty when the user runs qBittorrent with their own settings.
+  pw=$(qbt_password)
   body=$(from_schema "$1" /downloadclient QBittorrent \
-    "{\"host\":\"127.0.0.1\",\"port\":8081,\"useSsl\":false,\"username\":\"\",\"password\":\"\",\"$2\":\"$3\"}" qBittorrent) || return 1
+    "$(jq -nc --arg u "${pw:+admin}" --arg pw "$pw" --arg f "$2" --arg v "$3" \
+      '{host: "127.0.0.1", port: 8081, useSsl: false, username: $u, password: $pw} + {($f): $v}')" qBittorrent) || return 1
   call "$1" POST '/downloadclient?forceSave=true' "$body" >/dev/null || return 1
   log "$(title "$1") now sends downloads to qBittorrent"
 }
@@ -284,16 +412,19 @@ link() {
 link_now() {
   if up radarr; then
     once radarr qbittorrent add_qbittorrent radarr movieCategory radarr
+    qbt_relink radarr
     once radarr aria2 add_aria2 radarr
     once radarr root add_root radarr "$MEDIA/Movies"
   fi
   if up sonarr; then
     once sonarr qbittorrent add_qbittorrent sonarr tvCategory tv-sonarr
+    qbt_relink sonarr
     once sonarr aria2 add_aria2 sonarr
     once sonarr root add_root sonarr "$MEDIA/Shows"
   fi
   if up prowlarr; then
     once prowlarr qbittorrent add_qbittorrent prowlarr category prowlarr
+    qbt_relink prowlarr
     once prowlarr aria2 add_aria2 prowlarr
     once prowlarr radarr add_to_prowlarr radarr
     once prowlarr sonarr add_to_prowlarr sonarr
@@ -380,10 +511,12 @@ keys() {
 case ${1:-} in
 install) install_app "$2" ;;
 run) run_app "$2" ;;
+qbittorrent) run_qbittorrent ;;
+torrent) shift; qbt_torrent "$@" ;;
 link) link ;;
 tag) tag_pass ;;
 libraries) jellyfin_libraries ;;
 seerr-link) seerr_link ;;
 keys) keys ;;
-*) sed -n '4,10s/^# //p' "$0"; exit 2 ;;
+*) sed -n '4,12s/^# //p' "$0"; exit 2 ;;
 esac

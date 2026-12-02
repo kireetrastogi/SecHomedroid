@@ -58,13 +58,14 @@ object DomainsCore {
      * (a folder under ~/www, "" for ~/www itself) or {"type":"port","port"}.
      */
     /**
-     * Ports of catalog apps that skip their own login for connections from this phone
-     * (qBittorrent: WebUI\LocalHostAuth=false, which the media stack and `torrent` rely on).
-     * Caddy reaches them from loopback, so a domain would publish them with no login at all.
+     * Ports of catalog apps that may skip their own login for connections from this phone.
+     * qBittorrent did (WebUI\LocalHostAuth=false); media-stack now gives it a password and turns
+     * that off, but not where the user set their own password and kept the old setting. Caddy
+     * reaches apps from loopback, so a domain could publish them with no login at all.
      */
     val LOOPBACK_TRUSTING_PORTS = setOf(8081)
     const val LOOPBACK_TRUSTING_MESSAGE =
-        "This app skips its login for connections from the phone itself, so a domain would make it public with no password. Use Tailscale to reach it instead."
+        "This app may skip its login for connections from the phone itself, so a domain could make it public with no password. Use Tailscale to reach it instead."
 
     /** What Caddy may proxy to, or why not. */
     fun proxy(port: Int): Upstream =
