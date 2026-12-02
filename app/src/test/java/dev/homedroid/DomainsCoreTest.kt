@@ -42,6 +42,14 @@ class DomainsCoreTest {
         assertTrue(DomainsCore.target(null).isFailure)
     }
 
+    @Test fun appsThatTrustLoopbackAreNeverPublished() {
+        // qBittorrent skips its login for loopback, and Caddy connects from loopback.
+        assertTrue(DomainsCore.target(JSONObject().put("type", "port").put("port", 8081)).isFailure)
+        assertTrue(DomainsCore.target(JSONObject().put("type", "port").put("port", 8802)).isFailure)
+        assertTrue(DomainsCore.proxy(8081) is Upstream.Missing)
+        assertEquals(8096, (DomainsCore.proxy(8096) as Upstream.Proxy).port)
+    }
+
     @Test fun domainsKeepVerificationOnlyForTheSameName() {
         val form = JSONObject().put("host", "a.example.com").put("target", JSONObject().put("type", "port").put("port", 3000))
             .put("headers", JSONObject().put("X-Frame-Options", "DENY").put("-Server", ""))

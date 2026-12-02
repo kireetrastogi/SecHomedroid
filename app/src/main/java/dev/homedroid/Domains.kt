@@ -57,6 +57,19 @@ object DomainsCore {
      * A target, normalized: {"type":"deploy","id"}, {"type":"app","id"}, {"type":"static","path"}
      * (a folder under ~/www, "" for ~/www itself) or {"type":"port","port"}.
      */
+    /**
+     * Ports of catalog apps that skip their own login for connections from this phone
+     * (qBittorrent: WebUI\LocalHostAuth=false, which the media stack and `torrent` rely on).
+     * Caddy reaches them from loopback, so a domain would publish them with no login at all.
+     */
+    val LOOPBACK_TRUSTING_PORTS = setOf(8081)
+    const val LOOPBACK_TRUSTING_MESSAGE =
+        "This app skips its login for connections from the phone itself, so a domain would make it public with no password. Use Tailscale to reach it instead."
+
+    /** What Caddy may proxy to, or why not. */
+    fun proxy(port: Int): Upstream =
+        if (port in LOOPBACK_TRUSTING_PORTS) Upstream.Missing(LOOPBACK_TRUSTING_MESSAGE) else Upstream.Proxy(port)
+
     fun target(o: JSONObject?): Result<JSONObject> {
         fun fail(m: String) = Result.failure<JSONObject>(IllegalArgumentException(m))
         if (o == null) return fail("Choose where the domain points")
@@ -75,7 +88,8 @@ object DomainsCore {
                 val port = o.optInt("port", 0)
                 // Not Caddy's own port, and not the dashboard's: Caddy is a loopback client, so the
                 // dashboard would trust a Cf-Connecting-Ip header the visitor sent.
-                if (port !in 1..65535 || port in setOf(8080, 8800, 8801)) fail("Enter the local port the service listens on (not 8080, 8800 or 8801, Homedroid's own)")
+                if (port !in 1..65535 || port in setOf(8080, 8800, 8801, 8802)) fail("Enter the local port the service listens on (not 8080, 8800, 8801 or 8802, Homedroid's own)")
+                else if (port in LOOPBACK_TRUSTING_PORTS) fail(LOOPBACK_TRUSTING_MESSAGE)
                 else Result.success(JSONObject().put("type", "port").put("port", port))
             }
             else -> fail("Unknown target type \"${type.take(20)}\"")
@@ -406,9 +420,10 @@ class Domains(
 
     private fun resolve(t: JSONObject): Upstream = when (t.optString("type")) {
         "deploy" -> deploys.get(t.optString("id"))?.let { Upstream.Proxy(it.port) } ?: Upstream.Missing("The deployment ${t.optString("id")} no longer exists")
-        "app" -> apps.catalog.firstOrNull { it.id == t.optString("id") }?.let { Upstream.Proxy(it.port) } ?: Upstream.Missing("Unknown app")
+        "app" -> apps.catalog.firstOrNull { it.id == t.optString("id") }?.let { DomainsCore.proxy(it.port) } ?: Upstream.Missing("Unknown app")
         "static" -> Upstream.Static(File(paths.www, t.optString("path")).path)
-        "port" -> Upstream.Proxy(t.optInt("port"))
+        // Also rechecked here, for domains saved before a port was refused.
+        "port" -> DomainsCore.proxy(t.optInt("port"))
         else -> Upstream.Missing("No target")
     }
 
