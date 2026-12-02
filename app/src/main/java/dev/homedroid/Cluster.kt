@@ -182,6 +182,8 @@ class Cluster(context: Context, private val route: (Request, Peer) -> Response) 
         state.addMembers(members)
         o.put("state", "approved")
         Jobs.line("Cluster: paired with ${peer.name}")
+        Events.emit("device.paired", "Phone \"${peer.name}\" joined the cluster",
+            "It can manage this phone like a logged-in browser. Remove it under Cluster if that wasn't you.", peer.id)
         announceMembers()
     }
 
@@ -198,6 +200,8 @@ class Cluster(context: Context, private val route: (Request, Peer) -> Response) 
 
     fun approve(id: String): Boolean {
         val p = state.approve(id) ?: return false
+        Events.emit("device.paired", "Phone \"${p.name}\" joined the cluster",
+            "It can manage this phone like a logged-in browser. Remove it under Cluster if that wasn't you.", p.id)
         cancelNotification(p.id)
         announceMembers()
         return true

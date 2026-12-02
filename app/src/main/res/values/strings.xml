@@ -336,4 +336,7 @@
     <string name="settings_keys_private">That\'s a private key. Paste the public key (.pub) instead.</string>
     <string name="settings_keys_error">Couldn\'t save the SSH keys</string>
     <string name="settings_keys_saved">SSH keys saved</string>
+    <!-- Android notification channels for the notification hub (Notifier) -->
+    <string name="notify_channel_alerts">Alerts</string>
+    <string name="notify_channel_critical">Critical alerts</string>
 </resources>

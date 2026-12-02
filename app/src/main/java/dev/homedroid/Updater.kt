@@ -88,6 +88,11 @@ object Updater {
                 .put("apkName", apk?.getString("name") ?: JSONObject.NULL)
                 .put("size", apk?.optLong("size") ?: 0)
             checkError = null
+            latest?.getString("version")?.let { v ->
+                val current = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
+                if (newer(v, current)) Events.emit("update.available", "Homedroid $v is available",
+                    "You have $current. Install it from Settings → App updates in the dashboard.", v)
+            }
         } catch (e: Exception) {
             checkError = "Couldn't check GitHub for updates: ${e.message ?: e.javaClass.simpleName}"
         }

@@ -45,6 +45,7 @@ class Dashboard(private val ctx: Context) {
     private val domains: Domains = Domains(ctx, paths, deploys, apps) { firewall.rules }
     private val ddns = Ddns(ctx)
     private val uiPrefs = UiPrefs(java.io.File(paths.root, "ui-prefs.json"))
+    private val notifier = Notifier(ctx, paths)
 
     fun start() {
         http.start()
@@ -54,6 +55,7 @@ class Dashboard(private val ctx: Context) {
             Jobs.line("tailnet dashboard port could not open: ${e.message}")
         }
         phoneInstance = this
+        notifier.start()
         ai.start()
         solver.start()
         routines.start()
@@ -106,6 +108,7 @@ class Dashboard(private val ctx: Context) {
     /** A gate's login form: the dashboard password, with the dashboard's lockout; a new session's cookie. */
     private fun gateLogin(r: Request, password: String): Result<String> = synchronized(auth) {
         val result = auth.password(r.client) { passwordMatches(password) }
+        noteLogin(r, result)
         if (!result.accepted) return Result.failure(IllegalStateException(
             if (result.retrySeconds > 0) "Too many password attempts. Try again in ${result.retrySeconds} seconds." else "Incorrect password"))
         Result.success("$COOKIE=${auth.newSession()}; Max-Age=${AuthSecurity.SESSION_MS / 1000}; Path=/; HttpOnly; SameSite=Strict" +
@@ -119,6 +122,7 @@ class Dashboard(private val ctx: Context) {
         routines.stop()
         repeater.suspend()
         ddns.stop()
+        notifier.stop()
         ai.stop()
         solver.stop()
         network.stop()
@@ -264,6 +268,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "firewall" -> firewall.handle(r, seg.drop(1))
             seg.firstOrNull() == "ui" && seg.getOrNull(1) == "prefs" -> uiPrefs.handle(r, seg.drop(2))
             seg.firstOrNull() == "tokens" -> tokensRoute(r, seg.drop(1).filter { it.isNotEmpty() }, peer)
+            seg.firstOrNull() == "notify" -> notifier.handle(r, seg.drop(1).filter { it.isNotEmpty() })
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
             r.method == "GET" && seg == listOf("overview") -> Response.json(
@@ -318,9 +323,21 @@ class Dashboard(private val ctx: Context) {
 
     // --- auth ---------------------------------------------------------------------------
 
+    /**
+     * Tells the notification hub about a login from an address it hasn't reported in a week
+     * (see NotifyCore), and about lockouts after wrong passwords or tokens.
+     */
+    private fun noteLogin(r: Request, result: AuthSecurity.Result) {
+        if (result.accepted) Events.emit("auth.login", "Dashboard login from ${r.client}",
+            "If that wasn't you, change the dashboard password in Settings: that signs out every browser.", r.client)
+        else if (result.retrySeconds > 0) Events.emit("auth.lockout", "Dashboard login locked after wrong passwords",
+            "Too many wrong passwords or tokens, the last from ${r.client}. Logins are refused for ${result.retrySeconds / 60 + 1} minutes.", r.client)
+    }
+
     private fun login(r: Request): Response = synchronized(auth) {
         val password = r.json().optString("password")
         val result = auth.password(r.client) { passwordMatches(password) }
+        noteLogin(r, result)
         if (result.accepted) newSession(r) else authError(result)
     }
 
@@ -346,6 +363,7 @@ class Dashboard(private val ctx: Context) {
             "The dashboard password is no longer accepted as a Bearer token. Make an API token under Settings → API tokens and send that instead.")
         var token: ApiTokensCore.Token? = null
         val result = auth.password(r.client) { tokenFor(bearer).also { token = it } != null }
+        if (result.retrySeconds > 0) noteLogin(r, result)
         val t = token ?: return if (result.retrySeconds > 0) authError(result) else Response.error(401, "Unknown, revoked or expired API token")
         if (!ApiTokensCore.allows(t, r.method, r.path)) return Response.error(403,
             if (t.scope == "read") "This API token can only read" else "API tokens can't manage API tokens; use the dashboard")
@@ -376,12 +394,15 @@ class Dashboard(private val ctx: Context) {
                 val created = ApiTokensCore.create(tokens, b.optString("name"), b.optString("scope"), b.optInt("days", 0), now)
                     .getOrElse { return Response.error(400, it.message ?: "Invalid token") }
                 cfg.apiTokens = ApiTokensCore.serialize(created.tokens)
+                Events.emit("token.created", "API token \"${created.token.name}\" was made",
+                    "It can ${if (created.token.scope == "read") "read" else "do everything (admin)"}. Revoke it under Settings → API tokens if that wasn't you.", created.token.id)
                 // The only time the token is ever sent.
                 Response.json(list(created.tokens).put("token", created.secret).put("id", created.token.id))
             }
             r.method == "DELETE" && seg.size == 1 -> {
                 val left = ApiTokensCore.revoke(tokens, seg[0]) ?: return Response.error(404, "No such API token")
                 cfg.apiTokens = ApiTokensCore.serialize(left)
+                tokens.firstOrNull { it.id == seg[0] }?.let { Events.emit("token.revoked", "API token \"${it.name}\" was revoked", "", it.id) }
                 Response.json(list(left))
             }
             else -> Response.error(404, "No such API tokens endpoint")

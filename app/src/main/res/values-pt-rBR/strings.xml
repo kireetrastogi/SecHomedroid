@@ -327,4 +327,7 @@
     <string name="settings_keys_private">Essa é uma chave privada. Cole a chave pública (.pub).</string>
     <string name="settings_keys_error">Não foi possível salvar as chaves SSH</string>
     <string name="settings_keys_saved">Chaves SSH salvas</string>
+    <!-- Android notification channels for the notification hub (Notifier) -->
+    <string name="notify_channel_alerts">Alertas</string>
+    <string name="notify_channel_critical">Alertas críticos</string>
 </resources>

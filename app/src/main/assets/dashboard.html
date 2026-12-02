@@ -1125,6 +1125,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-flow" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6h4a4 4 0 0 1 4 4M7 18h4a4 4 0 0 0 4-4"/></symbol>
@@ -1184,6 +1185,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       </div></div>
       <div class="ng" data-group="system"><div class="nav-group" id="ng-system">System</div><div class="ng-items" role="group" aria-labelledby="ng-system">
         <a title="Terminal &amp; SSH" href="#ssh" data-tab="ssh"><svg class="i"><use href="#i-terminal"/></svg><span class="nav-label">Terminal &amp; SSH</span></a>
+        <a title="Notifications" href="#notify" data-tab="notify"><svg class="i"><use href="#i-bell"/></svg><span class="nav-label">Notifications</span><span class="count hidden" data-notifydot title="Unread notifications"></span></a>
         <a title="Settings" href="#settings" data-tab="settings"><svg class="i"><use href="#i-settings"/></svg><span class="nav-label">Settings</span></a>
       </div></div>
     </nav>
@@ -1381,6 +1383,16 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
         <div class="acts" id="modAppsActs"></div>
       </div>
       <div class="grid" id="modApps"></div>
+    </section>
+
+    <section data-view="notify" class="hidden">
+      <div class="page-head"><div class="grow"><h1>Notifications</h1><div class="sub">What happened on this phone, and where you hear about it: on the phone, ntfy, Telegram or a webhook.</div></div>
+        <div class="acts"><button class="btn" data-act="notifyReadAll"><svg class="i"><use href="#i-check"/></svg>Mark all read</button><button class="btn ghost" data-act="notifyClear"><svg class="i"><use href="#i-trash"/></svg>Clear</button></div></div>
+      <div id="notifyInbox" class="card"><div class="pad"><div class="skeleton" style="width:40%"></div></div></div>
+      <h2>Where notifications go</h2>
+      <div class="card pad ipcam-stack" id="notifyChannels"></div>
+      <h2>Rules</h2>
+      <div class="card pad ipcam-stack" id="notifyRules"></div>
     </section>
 
     <section data-view="settings" class="hidden">
@@ -2271,6 +2283,7 @@ function showLogin() {
 function showApp() {
   authed = true;
   api('update', {local: true}).then(showUpdatePill).catch(() => {});
+  pollNotifyDot();
   syncPrefs();
   $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden');
   // A phone remembered from last time may have left the cluster: check before showing it.
@@ -5925,6 +5938,124 @@ Object.assign(ACT, {
   rlRefresh: () => refresh(),
 });
 registerPage('request-logs', renderRequestLogs, 0);
+
+// ---- Notifications -----------------------------------------------------------------------
+// This phone's notification hub (Notifier.kt): its inbox, channels and rules. Always this phone's
+// (like the dashboard login), and checked once a minute for the unread dot in the sidebar.
+let notify = null;
+const NOTIFY_SEV = {info: 'Info', warn: 'Warning', critical: 'Critical'};
+const NOTIFY_CH = {phone: 'This phone', ntfy: 'ntfy', telegram: 'Telegram', webhook: 'Webhook'};
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const minutesOf = v => { const m = /^(\d{1,2}):(\d{2})/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
+function noteNotifyUnread(n) { $$('[data-notifydot]').forEach(d => d.classList.toggle('hidden', !n)); }
+async function pollNotifyDot() { try { noteNotifyUnread((await api('notify', {local: true})).unread); } catch (e) {} }
+setInterval(() => { if (authed && !document.hidden && tab !== 'notify') pollNotifyDot(); }, 60000);
+
+function drawNotifyInbox(n) {
+  setHTML($('#notifyInbox'), n.items.map(i => {
+    const where = Object.entries(i.deliveries || {}).filter(([, v]) => !['off', 'not set up'].includes(v))
+      .map(([k, v]) => `${esc(NOTIFY_CH[k] || k)}: ${esc(v)}`).join(' · ');
+    return `<div class="item" style="align-items:flex-start">
+      <span class="dot ${i.severity === 'critical' ? 'backoff' : i.severity === 'warn' ? 'starting' : 'running'}" style="margin-top:7px" title="${esc(NOTIFY_SEV[i.severity] || i.severity)}"></span>
+      <div class="grow"><div class="name"${i.read ? '' : ' style="font-weight:700"'}>${esc(i.title)}${i.count > 1 ? ` <span class="hint">×${i.count}</span>` : ''}${i.read ? '' : ' <span class="sr">(unread)</span>'}</div>
+        ${i.body ? `<div class="hint">${esc(i.body)}</div>` : ''}
+        <div class="hint">${esc(dateFmt.format(i.last))}${where ? ' · ' + where : ''}</div></div>
+      ${i.read ? '' : `<div class="acts"><button class="btn ghost sm icon" data-act="notifyRead" data-id="${esc(i.id)}" title="Mark read" aria-label="Mark read">${icon('check')}</button></div>`}
+    </div>`;
+  }).join('') || `<div class="empty">${icon('bell')}<div>Nothing yet. A crashing service, a new login, low storage and other events show up here.</div></div>`);
+}
+
+function drawNotifyChannels(n, rt) {
+  const s = n.settings, ok = n.configured, ch = id => s.channels[id] || {enabled: false, min: 'warn'};
+  const ntfy = rt?.ntfy || {}, tg = rt?.telegram || {};
+  const row = (id, desc, setup = '') => `<div class="ipcam-stack" style="border-top:1px solid var(--line);padding-top:12px">
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <label class="check grow"><input type="checkbox" name="on-${id}" ${ch(id).enabled ? 'checked' : ''} style="width:auto"><span><b>${NOTIFY_CH[id]}</b> <span class="hint">${esc(desc)}</span></span></label>
+        <select name="min-${id}" aria-label="What ${NOTIFY_CH[id]} gets" style="width:auto">${Object.entries(NOTIFY_SEV).map(([k, v]) => `<option value="${k}"${ch(id).min === k ? ' selected' : ''}>${v}${k === 'critical' ? ' only' : ' and up'}</option>`).join('')}</select>
+        <button class="btn sm" type="button" data-act="notifyTest" data-ch="${id}" ${ok[id] ? '' : 'disabled title="Set it up and save first"'}>Send a test</button>
+      </div>${setup}</div>`;
+  setHTML($('#notifyChannels'), `<form id="notifyChannelsForm" class="ipcam-stack">
+    <div class="hint">Everything goes to the list above. Each channel also gets what is at least as serious as you choose there.</div>
+    ${row('phone', ok.phone ? 'A notification on this phone' : 'Notifications are off for Homedroid in Android settings')}
+    ${row('ntfy', 'Push to your phone or computer with the free ntfy app (shared with AI briefs)', `<div class="ai-row">
+      <label class="field">Server<input name="ntfyServer" value="${esc(ntfy.server || 'https://ntfy.sh')}" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Topic<input name="ntfyTopic" value="${esc(ntfy.topic || '')}" placeholder="a long name that's hard to guess" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Access token (optional)<input name="ntfyToken" type="password" autocomplete="off" placeholder="${ntfy.hasToken ? 'Saved; leave blank to keep it' : ''}"></label></div>`)}
+    ${row('telegram', 'Messages from your own Telegram bot (shared with AI briefs)', `<div class="ai-row">
+      <label class="field">Chat id<input name="tgChat" value="${esc(tg.chat || '')}" placeholder="123456789" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Bot token<input name="tgToken" type="password" autocomplete="off" placeholder="${tg.hasToken ? 'Saved; leave blank to keep it' : '123456:ABC…'}"></label></div>`)}
+    ${row('webhook', 'A JSON POST to your own address', `<div class="ai-row">
+      <label class="field">Address<input name="webhookUrl" value="${esc(s.webhookUrl || '')}" placeholder="https://…" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Signing secret (optional)<input name="webhookSecret" type="password" autocomplete="off" placeholder="${s.hasWebhookSecret ? 'Saved; leave blank to keep it' : ''}"></label></div>
+      <div class="hint">Each request carries <code>X-Homedroid-Event</code> and, with a secret, <code>X-Homedroid-Signature: sha256=…</code>: the HMAC-SHA256 of the body.</div>`)}
+    <div class="row"><button class="btn primary" type="submit">Save channels</button></div></form>`);
+}
+
+function drawNotifyRules(n) {
+  const s = n.settings, quiet = s.quietStart != null;
+  setHTML($('#notifyRules'), `<form id="notifyRulesForm" class="ipcam-stack">
+    <label class="check"><input type="checkbox" name="quiet" ${quiet ? 'checked' : ''} style="width:auto"><span>Quiet hours: only critical alerts are sent, everything else waits in the list</span></label>
+    <div class="ai-row"><label class="field">From<input name="quietStart" type="time" value="${hhmm(s.quietStart ?? 22 * 60)}"></label><label class="field">To<input name="quietEnd" type="time" value="${hhmm(s.quietEnd ?? 7 * 60)}"></label></div>
+    <div class="hint">Events you turn off still go to the list, but aren't sent anywhere. Security events can't be turned off.</div>
+    ${n.types.map(t => `<label class="check"><input type="checkbox" name="type-${esc(t.id)}" ${t.security || !s.muted.includes(t.id) ? 'checked' : ''} ${t.security ? 'disabled' : ''} style="width:auto"><span>${esc(t.label)} <span class="hint">${esc(NOTIFY_SEV[t.severity] || t.severity)}${t.security ? ' · security' : ''}</span></span></label>`).join('')}
+    <div class="row"><button class="btn primary" type="submit">Save rules</button></div></form>`);
+}
+
+async function renderNotify() {
+  const [n, rt] = await Promise.all([api('notify', {local: true}), api('ai/routines', {local: true}).catch(() => null)]);
+  notify = n;
+  noteNotifyUnread(n.unread);
+  drawNotifyInbox(n);
+  // Not while you are typing in a form; it is redrawn only when something changed anyway.
+  if (!$('#notifyChannels').contains(document.activeElement)) drawNotifyChannels(n, rt?.settings);
+  if (!$('#notifyRules').contains(document.activeElement)) drawNotifyRules(n);
+}
+
+document.addEventListener('submit', async e => {
+  if (!['notifyChannelsForm', 'notifyRulesForm'].includes(e.target.id)) return;
+  e.preventDefault();
+  const f = e.target, el = f.elements, btn = f.querySelector('button[type=submit]');
+  btn.disabled = true;
+  try {
+    if (f.id === 'notifyChannelsForm') {
+      // ntfy and Telegram live in Routines' settings, shared with AI briefs; set them first.
+      const rt = {ntfy: {server: el.ntfyServer.value.trim(), topic: el.ntfyTopic.value.trim()}, telegram: {chat: el.tgChat.value.trim()}};
+      if (el.ntfyToken.value) rt.ntfy.token = el.ntfyToken.value;
+      if (el.tgToken.value) rt.telegram.token = el.tgToken.value.trim();
+      await api('ai/routines/settings', {local: true, method: 'POST', body: rt});
+      const body = {channels: {}, webhookUrl: el.webhookUrl.value.trim()};
+      for (const id of Object.keys(NOTIFY_CH)) body.channels[id] = {enabled: el['on-' + id].checked, min: el['min-' + id].value};
+      if (el.webhookSecret.value) body.webhookSecret = el.webhookSecret.value;
+      await api('notify/settings', {local: true, method: 'POST', body});
+      toast('Channels saved');
+    } else {
+      const on = el.quiet.checked;
+      const body = {muted: notify.types.filter(t => !t.security && !el['type-' + t.id].checked).map(t => t.id),
+        quietStart: on ? minutesOf(el.quietStart.value) : null, quietEnd: on ? minutesOf(el.quietEnd.value) : null};
+      await api('notify/settings', {local: true, method: 'POST', body});
+      toast('Rules saved');
+    }
+    $('#notifyChannels')._html = $('#notifyRules')._html = null; // show what was saved
+    await renderNotify();
+  } catch (x) { toast(x.message, true); }
+  finally { btn.disabled = false; }
+});
+
+Object.assign(ACT, {
+  async notifyRead(b) { try { drawNotifyInbox(notify = await api('notify/read', {local: true, method: 'POST', body: {ids: [b.dataset.id]}})); noteNotifyUnread(notify.unread); } catch (e) { toast(e.message, true); } },
+  async notifyReadAll() { try { drawNotifyInbox(notify = await api('notify/read', {local: true, method: 'POST', body: {}})); noteNotifyUnread(0); } catch (e) { toast(e.message, true); } },
+  async notifyClear() {
+    if (!await ask({title: 'Clear all notifications?', text: 'The list is emptied. Channels and rules stay as they are.', confirm: 'Clear', danger: true})) return;
+    try { drawNotifyInbox(notify = await api('notify/clear', {local: true, method: 'POST', body: {}})); noteNotifyUnread(0); } catch (e) { toast(e.message, true); }
+  },
+  async notifyTest(b) {
+    b.disabled = true;
+    try { await api('notify/test', {local: true, method: 'POST', body: {channel: b.dataset.ch}}); toast(`Test sent to ${NOTIFY_CH[b.dataset.ch]}`); }
+    catch (e) { toast(e.message, true); }
+    finally { b.disabled = false; }
+  },
+});
+registerPage('notify', renderNotify, 30000);
 
 // ---- Dynamic DNS -----------------------------------------------------------------------
 const ddns = {entries: []};

@@ -377,6 +377,48 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     if (s[0] === 'nodes') { p = phoneById(s[1]); if (!p.online) fail(502, `${p.name} is offline or unreachable`); s = s.slice(2); }
     const action = s.join('/');
     if (method === 'POST' && action === 'logout') { cluster.self.sessions.delete(session(req)); return send(res, ok, 200, {'Set-Cookie': cookie('')}); }
+    if (s[0] === 'notify') {
+      // Like Notifier.handle: the inbox, channels and rules; the routing itself is NotifyCore's (JVM tests).
+      const n = cluster.self.notify ??= F.notifyFixture(Date.now());
+      const view = () => ({items: n.items, unread: n.items.filter(i => !i.read).length,
+        settings: {...n.settings, hasWebhookSecret: !!n.webhookSecret}, configured: {phone: true, ntfy: !!n.ntfyTopic, telegram: false, webhook: !!n.settings.webhookUrl},
+        types: F.NOTIFY_TYPES});
+      if (method === 'GET' && s.length === 1) return send(res, view());
+      if (method === 'POST' && action === 'notify/read') {
+        const ids = Array.isArray(b.ids) ? new Set(b.ids) : null;
+        n.items.forEach(i => { if (!ids || ids.has(i.id)) i.read = true; });
+        return send(res, view());
+      }
+      if (method === 'POST' && action === 'notify/clear') { n.items = []; return send(res, view()); }
+      if (method === 'POST' && action === 'notify/settings') {
+        const next = {...n.settings, channels: {...n.settings.channels}};
+        for (const [id, c] of Object.entries(b.channels || {})) {
+          if (!(id in next.channels)) fail(400, `Unknown channel "${id}"`);
+          if (c.min && !['info', 'warn', 'critical'].includes(c.min)) fail(400, 'Choose info, warn or critical');
+          next.channels[id] = {enabled: c.enabled ?? next.channels[id].enabled, min: c.min || next.channels[id].min};
+        }
+        if ('muted' in b) {
+          if (b.muted.some(id => F.NOTIFY_TYPES.find(t => t.id === id)?.security)) fail(400, "Security notifications can't be muted");
+          next.muted = b.muted;
+        }
+        for (const k of ['quietStart', 'quietEnd']) if (k in b) next[k] = b[k];
+        if ((next.quietStart == null) !== (next.quietEnd == null)) fail(400, 'Set both ends of the quiet hours, or neither');
+        if ('webhookUrl' in b) {
+          if (b.webhookUrl && !/^https?:\/\/\S+$/.test(b.webhookUrl)) fail(400, 'The webhook address must start with http:// or https://');
+          next.webhookUrl = b.webhookUrl;
+        }
+        if (next.channels.webhook.enabled && !next.webhookUrl) fail(400, 'Enter the webhook address first');
+        if ('webhookSecret' in b) n.webhookSecret = b.webhookSecret;
+        n.settings = next;
+        return send(res, view());
+      }
+      if (method === 'POST' && action === 'notify/test') {
+        if (!(b.channel in n.settings.channels)) fail(400, 'Choose a channel');
+        if (!view().configured[b.channel]) fail(409, 'Set up this channel first');
+        return send(res, ok);
+      }
+      fail(404, 'No such notifications endpoint');
+    }
     if (s[0] === 'tokens') {
       // Like Dashboard.tokensRoute: only a logged-in browser on this phone, never another phone.
       if (p !== cluster.self || !cluster.self.sessions.has(session(req))) fail(403, 'Manage API tokens from the dashboard on this phone');

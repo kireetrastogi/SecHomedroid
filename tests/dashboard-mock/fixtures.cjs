@@ -554,11 +554,42 @@ function macroLooks() {
   };
 }
 
+// The notification hub (NotifyCore.CATALOG, Notifier.handle): event types, settings and a few entries.
+const NOTIFY_TYPES = [
+  {id: 'service.crashloop', label: 'A service keeps crashing', severity: 'warn', security: false},
+  {id: 'auth.lockout', label: 'Dashboard login locked after wrong passwords', severity: 'critical', security: true},
+  {id: 'auth.login', label: 'Dashboard login from a new address', severity: 'info', security: true},
+  {id: 'token.created', label: 'An API token was made', severity: 'warn', security: true},
+  {id: 'token.revoked', label: 'An API token was revoked', severity: 'info', security: true},
+  {id: 'device.paired', label: 'A computer or phone was paired', severity: 'warn', security: true},
+  {id: 'storage.low', label: 'Storage is almost full', severity: 'warn', security: false},
+  {id: 'battery.hot', label: 'The battery is hot', severity: 'warn', security: false},
+  {id: 'update.available', label: 'A Homedroid update is available', severity: 'info', security: false},
+];
+function notifyFixture(t) {
+  const item = (id, type, severity, title, body, minutes, extra = {}) => ({id, type, severity, title, body, subject: '', first: t - minutes * 60000,
+    last: t - minutes * 60000, count: 1, read: false, deliveries: {phone: 'sent', ntfy: 'sent', telegram: 'off', webhook: 'off'}, ...extra});
+  return {
+    ntfyTopic: 'homedroid-demo',
+    webhookSecret: '',
+    settings: {channels: {phone: {enabled: true, min: 'warn'}, ntfy: {enabled: true, min: 'warn'}, telegram: {enabled: false, min: 'warn'}, webhook: {enabled: false, min: 'info'}},
+      muted: [], quietStart: 1320, quietEnd: 420, webhookUrl: ''},
+    items: [
+      item('a1', 'storage.low', 'warn', 'SD card is almost full', '3.2 GB free of 128 GB.', 12, {count: 3}),
+      item('a2', 'service.crashloop', 'warn', 'immich-server keeps crashing', 'It restarted 4 times in the last 10 minutes. Its log is under Services in the dashboard.', 95),
+      item('a3', 'auth.login', 'info', 'Dashboard login from 192.168.1.23', "If that wasn't you, change the dashboard password in Settings: that signs out every browser.", 300,
+        {read: true, deliveries: {phone: 'below threshold', ntfy: 'below threshold', telegram: 'off', webhook: 'off'}}),
+      item('a4', 'update.available', 'info', 'Homedroid 0.9.7 is available', 'You have 0.9.6.8-beta. Install it from Settings → App updates in the dashboard.', 1440, {read: true,
+        deliveries: {phone: 'below threshold', ntfy: 'below threshold', telegram: 'off', webhook: 'off'}}),
+    ],
+  };
+}
+
 module.exports = {
   MACRO_ASSET_IDS, macroAssets, macroLooks,
   ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
   createPhone, createCluster, startJob, installLines, bump, walk, treeSize,
   status, services, serviceList, daemon, modules, job, deploys, deployJson, settings, logs, tailscaleJson,
   aiJson, aiModels, aiAlias, routinesJson, nextRun, wolJson, networkJson, cameraJson, cameraState, updateJson,
-  frame, pcm, wav, crc32, serviceNames,
+  frame, pcm, wav, crc32, serviceNames, NOTIFY_TYPES, notifyFixture,
 };
