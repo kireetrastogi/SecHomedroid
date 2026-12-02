@@ -72,7 +72,8 @@ class StorageCoreTest {
     @Test fun mergeDedupesThroughSymlinkPaths() {
         val real = tmp.newFolder("CCCC-0003")
         val link = File(tmp.root, "link")
-        java.nio.file.Files.createSymbolicLink(link.toPath(), real.toPath())
+        org.junit.Assume.assumeTrue("this OS doesn't allow the test to create symbolic links",
+            symlinkOrNull(link.toPath(), real.toPath()) != null)
         val declared = listOf(VolumeCandidate(real, "USB drive", true, false, true))
         assertEquals(1, StorageCore.merge(declared, listOf(link)).size)
     }

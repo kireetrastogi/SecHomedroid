@@ -242,9 +242,10 @@ class LlamaRuntime(context: Context) {
         fun argv(abi: String, dir: File, program: String, args: List<String>): List<String> =
             listOf(
                 "/system/bin/env",
-                "LD_LIBRARY_PATH=" + listOf(dir.path, "/vendor/lib64", "/system/lib64").joinToString(":"),
+                // Android paths: '/' separators even when the unit tests run on Windows.
+                "LD_LIBRARY_PATH=" + listOf(dir.invariantSeparatorsPath, "/vendor/lib64", "/system/lib64").joinToString(":"),
                 if (abi == "x86_64" || abi == "arm64-v8a") "/system/bin/linker64" else "/system/bin/linker",
-                File(dir, program).path,
+                File(dir, program).invariantSeparatorsPath,
             ) + args
         // Indented lines under "Available devices:", e.g. "  Vulkan0: Samsung Xclipse 940 (11010 MiB, 9000 MiB free)"
         // or "  GPUOpenCL: QUALCOMM Adreno(TM) 750 (…)"; log lines like "load_backend: …" aren't indented.
