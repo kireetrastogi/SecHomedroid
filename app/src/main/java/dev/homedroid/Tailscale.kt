@@ -77,7 +77,9 @@ class Tailscale(private val p: Paths, private val c: Config) {
     /** Publishes the dashboard over HTTPS on the tailnet (Serve) or the internet (Funnel). */
     private fun applyServe(): String? {
         if (state().optString("BackendState") != "Running") return null
-        val port = c.dashboardPort.toString()
+        // Its own loopback listener, which ignores Cf-Connecting-Ip: Tailscale passes the
+        // visitor's headers through, so on the main port they could choose their own address.
+        val port = c.tailnetDashboardPort.toString()
         val (rc, out) = when (c.tailscaleServe) {
             "tailnet" -> { cli(listOf("funnel", "reset"), 15); cli(listOf("serve", "--bg", "--yes", port), 20) }
             "funnel" -> cli(listOf("funnel", "--bg", "--yes", port), 20)

@@ -194,11 +194,11 @@ class Firewall(ctx: Context, private val onWebChange: () -> String?) {
         FirewallCore.rules(JSONObject(file.readText())).getOrDefault(emptyList())
     } catch (_: Exception) { emptyList() }
 
-    fun allows(r: Request) = FirewallCore.allows(rules, "dashboard", FirewallCore.clientIp(r.remote, r.headers))
+    fun allows(r: Request) = FirewallCore.allows(rules, "dashboard", FirewallCore.clientIp(r.remote, r.addressHeaders))
 
     fun json(r: Request): JSONObject = JSONObject()
         .put("rules", JSONArray(rules.map { it.toJson() }))
-        .put("you", FirewallCore.clientIp(r.remote, r.headers)?.let(FirewallCore::format) ?: JSONObject.NULL)
+        .put("you", FirewallCore.clientIp(r.remote, r.addressHeaders)?.let(FirewallCore::format) ?: JSONObject.NULL)
 
     fun handle(r: Request, seg: List<String>): Response = when {
         r.method == "GET" && (seg.isEmpty() || seg == listOf("rules")) -> Response.json(json(r))
@@ -208,7 +208,7 @@ class Firewall(ctx: Context, private val onWebChange: () -> String?) {
 
     @Synchronized private fun save(r: Request): Response {
         val next = FirewallCore.rules(r.json()).getOrElse { return Response.error(400, it.message ?: "Invalid rules") }
-        val you = FirewallCore.clientIp(r.remote, r.headers)
+        val you = FirewallCore.clientIp(r.remote, r.addressHeaders)
         if (!FirewallCore.allows(next, "dashboard", you)) {
             return Response.error(409, "These rules would block your own address (${you?.let(FirewallCore::format) ?: r.remote}) from the dashboard")
         }

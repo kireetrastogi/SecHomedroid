@@ -29,15 +29,26 @@ class Request(
     val remote: String,
     /** On the cluster port: the SHA-256 fingerprint of the certificate the other phone presented. */
     val peer: String? = null,
-) {
     /**
-     * Who to rate-limit and log: the socket's address, unless that is loopback and the request
-     * came through the Cloudflare tunnel, which names the real visitor in Cf-Connecting-Ip.
-     * Otherwise everyone arriving through the tunnel would share one lockout.
+     * Whether this listener may believe a Cf-Connecting-Ip header on a loopback connection.
+     * Only the main dashboard port, which the Cloudflare tunnel targets, sets this. Other
+     * loopback proxies (Tailscale Serve/Funnel) pass the visitor's own headers through, so a
+     * listener they use must leave it off or visitors could pick their own address.
+     */
+    val trustForwarded: Boolean = false,
+) {
+    /** The client headers that name an address, as this listener may use them. */
+    val addressHeaders: Map<String, String> get() = if (trustForwarded) headers else emptyMap()
+
+    /**
+     * Who to rate-limit and log: the socket's address, unless that is loopback, this listener
+     * [trustForwarded], and the request came through the Cloudflare tunnel, which names the
+     * real visitor in Cf-Connecting-Ip. Otherwise everyone arriving through the tunnel would
+     * share one lockout.
      */
     val client: String by lazy {
         val local = remote == "127.0.0.1" || remote == "::1" || remote == "0:0:0:0:0:0:0:1" || remote.startsWith("::ffff:127.")
-        val forwarded = headers["cf-connecting-ip"]?.trim().orEmpty()
+        val forwarded = addressHeaders["cf-connecting-ip"]?.trim().orEmpty()
         if (local && forwarded.length in 2..45 && forwarded.all { it.isLetterOrDigit() || it == '.' || it == ':' }) forwarded else remote
     }
 
@@ -122,6 +133,8 @@ class Http(
     threads: Int = 16,
     /** The address to listen on; every interface when null. */
     private val bindAddress: java.net.InetAddress? = null,
+    /** See [Request.trustForwarded]; only for the port the Cloudflare tunnel targets. */
+    private val trustForwarded: Boolean = false,
     private val handler: (Request) -> Response,
 ) {
     private val pool = ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32))
@@ -241,7 +254,7 @@ class Http(
         val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
             decode(it.substringBefore('=')) to decode(it.substringAfter('=', ""))
         }
-        return Request(parts[0], path, query, headers, input, length, remote, peer)
+        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded)
     }
 
     private fun readLine(input: InputStream, deadline: Long): String? {

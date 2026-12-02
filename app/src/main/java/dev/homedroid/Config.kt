@@ -193,6 +193,9 @@ class Config(ctx: Context) {
 
     val dashboardPort: Int get() = 8800
 
+    /** Loopback-only copy of the dashboard that Tailscale Serve/Funnel proxy to (see [Dashboard]). */
+    val tailnetDashboardPort: Int get() = 8802
+
     /** DNS servers for Alpine and apps, comma-separated; empty uses the network's (see [DnsConfig]). */
     var appsDns: String
         get() = prefs.getString("apps_dns", "")!!

@@ -23,7 +23,13 @@ class Dashboard(private val ctx: Context) {
     private val ssh = SshAdmin(paths, alpine)
     private val auth = AuthSecurity(cfg.dashboardAuth, persist = { cfg.dashboardAuth = it })
     // Room for live views and downloads forwarded to other phones, which hold a thread each.
-    private val http = Http(cfg.dashboardPort, threads = 32, handler = ::handle)
+    // The Cloudflare tunnel targets this port and names visitors in Cf-Connecting-Ip.
+    private val http = Http(cfg.dashboardPort, threads = 32, trustForwarded = true, handler = ::handle)
+    // Tailscale Serve/Funnel proxy here instead: loopback only, and forwarded addresses are
+    // not believed, since Tailscale passes the visitor's own headers through.
+    private val tailnetHttp = Http(
+        cfg.tailnetDashboardPort, threads = 16, bindAddress = java.net.InetAddress.getLoopbackAddress(), handler = ::handle,
+    )
     private val cluster = Cluster(ctx) { r, peer -> route(r, peer) }
     private val network = NetworkTools(ctx, paths)
     private val ai = Ai(ctx)
@@ -41,6 +47,11 @@ class Dashboard(private val ctx: Context) {
 
     fun start() {
         http.start()
+        try {
+            tailnetHttp.start()
+        } catch (e: java.io.IOException) {
+            Jobs.line("tailnet dashboard port could not open: ${e.message}")
+        }
         phoneInstance = this
         ai.start()
         solver.start()
@@ -66,6 +77,7 @@ class Dashboard(private val ctx: Context) {
         databases.close()
         cluster.stop()
         DesktopLink.closeIfInitialized()
+        tailnetHttp.stop()
         http.stop()
     }
 
