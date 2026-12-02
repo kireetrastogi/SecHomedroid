@@ -17,6 +17,8 @@ import java.security.SecureRandom
 /** The AI module's settings, in their own private preferences. Provider keys never leave the phone. */
 class AiConfig(ctx: Context) {
     private val prefs = ctx.getSharedPreferences("ai", Context.MODE_PRIVATE)
+    /** The API key and the providers (which hold their API keys), encrypted; old plaintext moves over on read. */
+    private val secrets = SecretStore(prefs)
 
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", false)
@@ -24,14 +26,16 @@ class AiConfig(ctx: Context) {
 
     /** The key other apps use for the API on port 8090, made on first use. */
     var key: String
-        get() = prefs.getString("key", null) ?: newKey().also { key = it }
-        set(v) { prefs.edit().putString("key", v).commit() }
+        // An unreadable key is not replaced: clients keep failing until the keystore recovers,
+        // rather than silently getting a new key.
+        get() = secrets.get("key") ?: if (secrets.unreadable("key")) "" else newKey().also { key = it }
+        set(v) = secrets.put("key", v)
 
     var providers: List<Provider>
         get() = try {
-            JSONArray(prefs.getString("providers", "[]")).let { a -> (0 until a.length()).map { Provider.from(a.getJSONObject(it)) } }
+            JSONArray(secrets.get("providers") ?: "[]").let { a -> (0 until a.length()).map { Provider.from(a.getJSONObject(it)) } }
         } catch (_: Exception) { emptyList() }
-        set(v) { prefs.edit().putString("providers", JSONArray().apply { v.forEach { put(it.toStored()) } }.toString()).commit() }
+        set(v) = secrets.put("providers", JSONArray().apply { v.forEach { put(it.toStored()) } }.toString())
 
     /** The downloaded model file the phone runs, if any. */
     var localModel: String?
