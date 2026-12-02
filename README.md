@@ -821,6 +821,17 @@ its child servers behind.
 
 <img src="docs/architecture.svg" width="900" alt="Homedroid architecture: Android app, native services, Alpine apps and web dashboard">
 
+## Notifications
+
+**Notifications** in the dashboard lists what happened on the phone: a service that keeps
+crashing, storage running out, a hot battery, a Homedroid update, and security events (logins
+from a new address, a login lockout, two-factor login turned on or off, a passkey added or removed, a computer or phone paired).
+Repeats are counted on one entry instead of notifying again. Each entry can also go to the
+phone itself, ntfy, Telegram (set up once, shared with AI briefs) or a webhook signed with
+HMAC-SHA256, each with its own minimum severity. Quiet hours hold back everything but critical
+alerts, and any event can be turned off except security ones. Nothing leaves the phone unless you
+set up a channel.
+
 ## Security
 
 **No telemetry.** Homedroid has no analytics, tracking, crash reporting or accounts, and sends

@@ -90,6 +90,11 @@ object Updater {
                 .put("sums", (0 until assets.length()).map { assets.getJSONObject(it) }
                     .firstOrNull { it.getString("name") == UpdaterCore.SUMS_ASSET }?.optString("browser_download_url") ?: JSONObject.NULL)
             checkError = null
+            latest?.getString("version")?.let { v ->
+                val current = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty()
+                if (newer(v, current)) Events.emit("update.available", "Homedroid $v is available",
+                    "You have $current. Install it from Settings → App updates in the dashboard.", v)
+            }
         } catch (e: Exception) {
             checkError = "Couldn't check GitHub for updates: ${e.message ?: e.javaClass.simpleName}"
         }

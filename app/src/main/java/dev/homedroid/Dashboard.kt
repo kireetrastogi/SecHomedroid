@@ -54,6 +54,7 @@ class Dashboard(private val ctx: Context) {
     private val ddns = Ddns(ctx)
     private val uiPrefs = UiPrefs(java.io.File(paths.root, "ui-prefs.json"))
     private val directShare = DirectShare(lanNetworks = ::shareNetworks)
+    private val notifier = Notifier(ctx, paths)
 
     fun start() {
         http.start()
@@ -63,6 +64,7 @@ class Dashboard(private val ctx: Context) {
             Jobs.line("HTTPS port ${HttpsGateway.PORT} could not open: ${e.message}")
         }
         phoneInstance = this
+        notifier.start()
         ai.start()
         solver.start()
         routines.start()
@@ -138,11 +140,13 @@ class Dashboard(private val ctx: Context) {
         if (twoFactor.enabled && code.isBlank()) {
             var isViewer = false
             val first = auth.password(r.client, final = false) { passwordMatches(password) || viewer().also { isViewer = it } }
+            if (!first.accepted || isViewer) noteLogin(r, first)
             return if (first.accepted && !isViewer) LoginCheck(AuthSecurity.Result(false), needCode = true) else LoginCheck(first)
         }
         val result = auth.password(r.client) {
             (passwordMatches(password) && (!twoFactor.enabled || twoFactor.check(code))) || viewer()
         }
+        noteLogin(r, result)
         LoginCheck(result)
     }
 
@@ -157,6 +161,7 @@ class Dashboard(private val ctx: Context) {
         batteryGuard.stop()
         repeater.suspend()
         ddns.stop()
+        notifier.stop()
         ai.stop()
         solver.stop()
         network.stop()
@@ -375,6 +380,7 @@ class Dashboard(private val ctx: Context) {
             seg == listOf("https") -> httpsRoute(r, peer)
             seg.firstOrNull() == "twofactor" -> twoFactorRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
             seg.firstOrNull() == "passkeys" -> passkeysRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
+            seg.firstOrNull() == "notify" -> notifier.handle(r, seg.drop(1).filter { it.isNotEmpty() })
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
             r.method == "GET" && seg == listOf("overview") -> Response.json(
@@ -441,6 +447,17 @@ class Dashboard(private val ctx: Context) {
 
     // --- auth ---------------------------------------------------------------------------
 
+    /**
+     * Tells the notification hub about a login from an address it hasn't reported in a week
+     * (see NotifyCore), and about lockouts after wrong passwords or tokens.
+     */
+    private fun noteLogin(r: Request, result: AuthSecurity.Result) {
+        if (result.accepted) Events.emit("auth.login", "Dashboard login from ${r.client}",
+            "If that wasn't you, change the dashboard password in Settings: that signs out every browser.", r.client)
+        else if (result.retrySeconds > 0) Events.emit("auth.lockout", "Dashboard login locked after wrong passwords",
+            "Too many wrong passwords or codes, the last from ${r.client}. Logins are refused for ${result.retrySeconds / 60 + 1} minutes.", r.client)
+    }
+
     private fun login(r: Request): Response {
         // Read before taking the lock: a slow body must not stall every other login and session check.
         val body = r.json(PRE_AUTH_BODY)
@@ -502,6 +519,7 @@ class Dashboard(private val ctx: Context) {
                 true
             }.getOrDefault(false)
         }
+        noteLogin(r, result)
         if (result.accepted) newSession(r)
         else if (result.retrySeconds > 0) authError(result)
         else Response.error(401, "That passkey wasn't accepted. Log in with the password${if (twoFactor.enabled) " and code" else ""}, and add the passkey again if this keeps happening.")
@@ -530,6 +548,7 @@ class Dashboard(private val ctx: Context) {
                     AuthSecurity.Result(true)
                 } else synchronized(auth) { auth.password(r.client) { passwordMatches(b.optString("password")) && twoFactor.check(b.optString("code")) } }
                 if (!result.accepted) {
+                    noteLogin(r, result)
                     return if (result.retrySeconds > 0) authError(result)
                         else Response.error(401, if (twoFactor.enabled) "Incorrect password or code" else "Incorrect password")
                 }
@@ -555,10 +574,12 @@ class Dashboard(private val ctx: Context) {
                 val name = WebAuthnCore.cleanName(b.optString("name"))
                 try { passkeys.add(WebAuthnCore.Saved(cred, rpId, name, System.currentTimeMillis(), 0)) }
                 catch (e: IllegalStateException) { return Response.error(409, e.message ?: "Too many passkeys") }
+                Events.emit("auth.passkey", "A passkey was added", "\"$name\" can now log in to the dashboard at $rpId with a fingerprint, face or screen lock.", r.client)
                 list()
             }
             r.method == "DELETE" && seg.size == 1 -> {
                 val gone = passkeys.remove(seg[0]) ?: return Response.error(404, "No such passkey")
+                Events.emit("auth.passkey", "A passkey was removed", "\"${gone.name}\" can no longer log in to the dashboard at ${gone.rpId}.", r.client)
                 list()
             }
             else -> Response.error(404, "not found")
@@ -588,16 +609,19 @@ class Dashboard(private val ctx: Context) {
                 val codes = try { twoFactor.confirm(body.optString("code")) } catch (e: IllegalStateException) { return Response.error(409, e.message ?: "conflict") }
                     ?: return Response.error(400, "That code doesn't match. Check the phone's clock and the authenticator app, and try the newest code.")
                 synchronized(auth) { auth.revokeSessions() }
+                Events.emit("auth.twofactor", "Two-factor login is on", "Logins to the dashboard and apps now need a code. Other browsers were signed out.", r.client)
                 newSession(r, body = JSONObject().put("ok", true).put("recoveryCodes", JSONArray(codes)))
             }
             listOf("disable"), listOf("recovery") -> synchronized(auth) {
                 if (!twoFactor.enabled) return Response.error(409, "Two-factor login is off")
                 val result = auth.password(r.client) { twoFactor.check(body.optString("code")) }
                 if (!result.accepted) {
+                    noteLogin(r, result)
                     return if (result.retrySeconds > 0) authError(result) else Response.error(400, "Incorrect code")
                 }
                 if (seg == listOf("disable")) {
                     twoFactor.disable()
+                    Events.emit("auth.twofactor", "Two-factor login is off", "Logins to the dashboard and apps need only the password again.", r.client)
                     status()
                 } else Response.json(JSONObject().put("recoveryCodes", JSONArray(twoFactor.newRecoveryCodes())))
             }
@@ -619,6 +643,7 @@ class Dashboard(private val ctx: Context) {
         // With two-factor login on, the password alone must not be enough, so it is no Bearer token then.
         if (twoFactor.enabled) return Response.error(401, "With two-factor login on, log in from the dashboard; the password is not accepted as a Bearer token")
         val result = auth.password(r.client) { passwordMatches(bearer) }
+        if (result.retrySeconds > 0) noteLogin(r, result)
         if (result.accepted) null else authError(result)
     }
 

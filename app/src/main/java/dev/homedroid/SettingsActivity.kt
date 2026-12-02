@@ -222,6 +222,7 @@ class SettingsActivity : MobileActivity() {
         design.confirm(getString(R.string.settings_two_factor_off_title), getString(R.string.settings_two_factor_off_body),
             getString(R.string.settings_two_factor_turn_off), destructive = true) {
             twoFactor.disable()
+            Events.emit("auth.twofactor", "Two-factor login is off", "Turned off in the Homedroid app on the phone.")
             bind()
             design.snackbar(getString(R.string.settings_two_factor_turned_off))
         }

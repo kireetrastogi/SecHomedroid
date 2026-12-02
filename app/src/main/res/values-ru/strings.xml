@@ -563,4 +563,6 @@
     <string name="job_progress_line">%1$s · %2$s</string>
     <string name="home_https_fingerprint">Отпечаток сертификата HTTPS (SHA-256)</string>
     <string name="home_https_fingerprint_body">Прежде чем доверять сертификату, скачанному из панели управления (Настройки → HTTPS), проверьте, что его отпечаток совпадает с этим.</string>
+    <string name="notify_channel_alerts">Оповещения</string>
+    <string name="notify_channel_critical">Критические оповещения</string>
 </resources>

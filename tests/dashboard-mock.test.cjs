@@ -823,6 +823,50 @@ test('Open links use https:// only for apps whose port answers it, and only when
   assert.match(html, /href="\$\{appUrl\(o\.port, o\.https\)\}"/);
 });
 
+test('notifications: the inbox, marking read, rules that keep security events on, and test sends', async t => {
+  const f = await fixture(t);
+  const n = (await f.request('notify')).data;
+  assert.ok(n.items.length >= 3); assert.ok(n.unread > 0);
+  assert.deepEqual(Object.keys(n.settings.channels), ['phone', 'ntfy', 'telegram', 'webhook']);
+  assert.ok(n.types.some(x => x.security));
+  const one = n.items.find(i => !i.read);
+  const after = (await f.request('notify/read', 'POST', {ids: [one.id]})).data;
+  assert.equal(after.unread, n.unread - 1);
+  assert.equal((await f.request('notify/read', 'POST', {})).data.unread, 0);
+
+  assert.equal((await f.request('notify/settings', 'POST', {muted: ['device.paired']})).status, 400, "security events can't be muted");
+  assert.equal((await f.request('notify/settings', 'POST', {quietStart: 60, quietEnd: null})).status, 400, 'both ends or neither');
+  assert.equal((await f.request('notify/settings', 'POST', {channels: {webhook: {enabled: true}}, webhookUrl: ''})).status, 400);
+  const saved = (await f.request('notify/settings', 'POST', {muted: ['battery.hot'], quietStart: null, quietEnd: null,
+    channels: {webhook: {enabled: true, min: 'critical'}}, webhookUrl: 'https://hooks.example/h', webhookSecret: 's3cret'})).data;
+  assert.deepEqual(saved.settings.muted, ['battery.hot']);
+  assert.equal(saved.settings.quietStart, null);
+  assert.deepEqual(saved.settings.channels.webhook, {enabled: true, min: 'critical'});
+  assert.equal(saved.settings.hasWebhookSecret, true);
+  assert.ok(!JSON.stringify(saved).includes('s3cret'), 'the secret is never sent back');
+
+  assert.equal((await f.request('notify/test', 'POST', {channel: 'webhook'})).status, 200);
+  assert.equal((await f.request('notify/test', 'POST', {channel: 'telegram'})).status, 409, 'not set up yet');
+  assert.equal((await f.request('notify/clear', 'POST', {})).data.items.length, 0);
+});
+
+test('the mock lists the same notification events as NotifyCore', () => {
+  const kt = require('node:fs').readFileSync('app/src/main/java/dev/homedroid/NotifyCore.kt', 'utf8');
+  const ids = [...kt.matchAll(/EventType\("([a-z.]+)", "([^"]+)", Severity\.([A-Z]+)(, security = true)?/g)]
+    .filter(m => m[1] !== 'notify.test').map(m => ({id: m[1], label: m[2], severity: m[3].toLowerCase(), security: !!m[4]}));
+  assert.ok(ids.length >= 9);
+  assert.deepEqual(require('./dashboard-mock/fixtures.cjs').NOTIFY_TYPES, ids);
+});
+
+test('the dashboard has a Notifications page with an unread dot, channels and rules', () => {
+  const html = require('node:fs').readFileSync('app/src/main/assets/dashboard.html', 'utf8');
+  assert.match(html, /<a title="Notifications" href="#notify" data-tab="notify">[\s\S]*?data-notifydot/);
+  assert.match(html, /<section data-view="notify" class="hidden">[\s\S]*?id="notifyInbox"[\s\S]*?id="notifyChannels"[\s\S]*?id="notifyRules"/);
+  assert.match(html, /registerPage\('notify', renderNotify, 30000\)/);
+  assert.match(html, /api\('ai\/routines\/settings', \{local: true, method: 'POST', body: rt\}\)/, 'ntfy and Telegram stay shared with AI briefs');
+  assert.match(html, /\$\{t\.security \? 'disabled' : ''\}/, "security events can't be switched off in the page either");
+});
+
 test('the Cloudflare solver module can be turned on and off like the other built-in modules', async t => {
   const f = await fixture(t);
   const find = async () => (await f.request('modules')).data.core.find(m => m.id === 'solver');

@@ -273,38 +273,10 @@ class Routines(context: Context, private val ai: Ai) {
             val (status, o) = c.peerJson(p, "POST", "/api/ai/speak", JSONObject().put("text", text))
             if (status != 200) throw IOException(o.optString("error", "${p.name} answered $status"))
         }
-        if (r.optBoolean("ntfy")) attempt("ntfy") {
-            val server = prefs.getString("ntfy_server", "https://ntfy.sh")!!.trimEnd('/')
-            val topic = prefs.getString("ntfy_topic", "").orEmpty().ifEmpty { throw IOException("set up ntfy first") }
-            post("$server/${URLEncoder.encode(topic, "UTF-8")}", text.take(4000).toByteArray(), "text/plain",
-                buildMap {
-                    put("Title", title.filter { it.code in 32..126 }.ifEmpty { "Homedroid" })
-                    prefs.getString("ntfy_token", "")?.takeIf { it.isNotEmpty() }?.let { put("Authorization", "Bearer $it") }
-                })
-        }
-        if (r.optBoolean("telegram")) attempt("telegram") {
-            val token = prefs.getString("telegram_token", "").orEmpty().ifEmpty { throw IOException("set up Telegram first") }
-            val body = JSONObject().put("chat_id", prefs.getString("telegram_chat", "")).put("text", "$title\n\n$text".take(4000))
-            post("https://api.telegram.org/bot$token/sendMessage", body.toString().toByteArray(), "application/json")
-        }
+        // ntfy and Telegram are shared with the notification hub; see Push.
+        if (r.optBoolean("ntfy")) attempt("ntfy") { Push(ctx).ntfy(title, text) }
+        if (r.optBoolean("telegram")) attempt("telegram") { Push(ctx).telegram(title, text) }
         return out
-    }
-
-    private fun post(url: String, body: ByteArray, type: String, headers: Map<String, String> = emptyMap()) {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 10_000; readTimeout = 20_000; doOutput = true
-            setRequestProperty("Content-Type", type)
-            headers.forEach { (k, v) -> setRequestProperty(k, v) }
-            setFixedLengthStreamingMode(body.size)
-            outputStream.use { it.write(body) }
-        }
-        try {
-            val status = conn.responseCode
-            if (status !in 200..299) {
-                val err = conn.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-                throw IOException("HTTP $status ${AiCore.errorMessage(err).take(150)}")
-            }
-        } finally { conn.disconnect() }
     }
 
     // --- the dashboard ----------------------------------------------------------------------

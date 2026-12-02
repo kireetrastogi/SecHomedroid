@@ -549,4 +549,7 @@
     <!-- The dashboard login sheet: the HTTPS root certificate to compare (HttpsGateway) -->
     <string name="home_https_fingerprint">Impressão digital do certificado HTTPS (SHA-256)</string>
     <string name="home_https_fingerprint_body">Antes de confiar no certificado baixado do painel (Configurações → HTTPS), confira se a impressão digital é igual a esta.</string>
+    <!-- Android notification channels for the notification hub (Notifier) -->
+    <string name="notify_channel_alerts">Alertas</string>
+    <string name="notify_channel_critical">Alertas críticos</string>
 </resources>

@@ -94,6 +94,8 @@ class DesktopLink private constructor(private val ctx: Context) {
                 val token = DesktopCore.token(); val id = "c-${UUID.randomUUID()}"
                 computers[id] = Computer(id, name, os, version, DesktopCore.hash(token), System.currentTimeMillis())
                 try { save() } catch (e: Exception) { computers.remove(id); throw e }
+                Events.emit("device.paired", "Computer \"$name\" was paired", "It can now receive MacroPad actions and use the phone as a webcam. "
+                    + "Remove it under Desktop & MacroPads if that wasn't you.", id)
                 Response.json(JSONObject().put("token", token).put("computerId", id).put("phone", Build.MODEL).put("phoneId", phoneId))
             }
         }
