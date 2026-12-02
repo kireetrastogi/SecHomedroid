@@ -36,6 +36,8 @@ class Request(
      * listener they use must leave it off or visitors could pick their own address.
      */
     val trustForwarded: Boolean = false,
+    /** The request target as sent (path and query, not decoded), for proxies that pass it on. */
+    val target: String = path,
 ) {
     /** The client headers that name an address, as this listener may use them. */
     val addressHeaders: Map<String, String> get() = if (trustForwarded) headers else emptyMap()
@@ -111,6 +113,11 @@ class Response(
     val streamAuthorized: (() -> Boolean)? = null,
     /** Runs even when sending headers fails, releasing pre-reserved stream slots. */
     val onClose: (() -> Unit)? = null,
+    /**
+     * Writes the whole response itself, status line included, and may keep reading the client
+     * (a proxied WebSocket). [status], [body] and [headers] are then unused. See [AppGate].
+     */
+    val raw: ((InputStream, OutputStream) -> Unit)? = null,
 ) {
     companion object {
         fun json(o: Any, status: Int = 200, headers: Map<String, String> = emptyMap()) =
@@ -203,7 +210,10 @@ class Http(
         }
         // An uncaught exception on any thread would take down the whole app.
         try {
-            if (response.upgrade != null) {
+            if (response.raw != null) {
+                client.soTimeout = 0 // long polls and WebSockets; the other side's timeouts apply
+                response.raw.invoke(input, client.getOutputStream())
+            } else if (response.upgrade != null) {
                 val out = client.getOutputStream()
                 val head = StringBuilder("HTTP/1.1 101 Switching Protocols\r\n")
                 for ((k, v) in response.headers) head.append(k).append(": ").append(v).append("\r\n")
@@ -254,7 +264,7 @@ class Http(
         val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
             decode(it.substringBefore('=')) to decode(it.substringAfter('=', ""))
         }
-        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded)
+        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target)
     }
 
     private fun readLine(input: InputStream, deadline: Long): String? {

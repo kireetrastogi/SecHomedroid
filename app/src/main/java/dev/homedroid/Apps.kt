@@ -22,6 +22,13 @@ class ServiceDef(
     val sysvipc: Boolean,
 )
 
+/**
+ * A login gate in front of the app (see [AppGate]): the app listens on 127.0.0.1:[internalPort]
+ * and Homedroid on the app's own port, letting through requests with a dashboard session and
+ * those under [open] (paths the app must serve to anyone, like mail apps' auto-setup).
+ */
+class GateSpec(val internalPort: Int, val open: List<String> = emptyList())
+
 /** How an app's updates are detected: "apk", "oci", "stamp", "pypi", or "manual". */
 class UpdateSpec(
     val kind: String,
@@ -66,6 +73,8 @@ class AppDef(
     val update: UpdateSpec = UpdateSpec(if (images.isNotEmpty()) "oci" else "manual"),
     /** Whether the app can be opened directly via http://<host>:<port>. */
     val openable: Boolean = true,
+    /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
+    val gate: GateSpec? = null,
 ) {
     /** Supervisor names of this app's processes. */
     val serviceNames get() = if (services.isEmpty()) listOf(id) else services.map { "$id-${it.name}" }
@@ -158,6 +167,13 @@ class Apps(ctx: Context, private val paths: Paths) {
                     arches = o.optJSONArray("arches")?.strings().orEmpty(),
                     update = updateSpec(o.optJSONObject("update"), images),
                     openable = o.optBoolean("openable", true),
+                    gate = o.optJSONObject("gate")?.let { g ->
+                        val internal = g.getInt("internalPort")
+                        require(internal in 1024..65535 && internal != o.getInt("port")) { "${o.getString("id")}: gate.internalPort must be another port above 1023" }
+                        val open = g.optJSONArray("open")?.strings().orEmpty()
+                        require(open.all { it.startsWith("/") && !it.startsWith(GateCore.PREFIX) }) { "${o.getString("id")}: gate.open paths start with /" }
+                        GateSpec(internal, open)
+                    },
                 )
             }
         }
