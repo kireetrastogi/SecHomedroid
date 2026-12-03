@@ -29,13 +29,13 @@ class AiConfig(ctx: Context) {
         // An unreadable key is not replaced: clients keep failing until the keystore recovers,
         // rather than silently getting a new key.
         get() = secrets.get("key") ?: if (secrets.unreadable("key")) "" else newKey().also { key = it }
-        set(v) = secrets.put("key", v)
+        set(v) = secrets.put("key", v, mustEncrypt = true)
 
     var providers: List<Provider>
         get() = try {
             JSONArray(secrets.get("providers") ?: "[]").let { a -> (0 until a.length()).map { Provider.from(a.getJSONObject(it)) } }
         } catch (_: Exception) { emptyList() }
-        set(v) = secrets.put("providers", JSONArray().apply { v.forEach { put(it.toStored()) } }.toString())
+        set(v) = secrets.put("providers", JSONArray().apply { v.forEach { put(it.toStored()) } }.toString(), mustEncrypt = true)
 
     /** The downloaded model file the phone runs, if any. */
     var localModel: String?

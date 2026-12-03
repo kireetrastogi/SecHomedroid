@@ -93,11 +93,23 @@ class SecretStore(private val prefs: SharedPreferences, private val sealer: Secr
         prefs.getString("$name.enc", null)?.let { SecretEnvelope.open(sealer, it) == null && prefs.getString(name, null) == null } == true
     }
 
-    fun put(name: String, value: String) = synchronized(LOCK) {
+    /**
+     * Stores [value] encrypted. Without a working keystore it is kept in plaintext, unless
+     * [mustEncrypt]: then nothing is stored and [Unavailable] is thrown. Secrets the user types in
+     * (API keys, bot tokens) use that; ones Homedroid makes itself fall back, so the phone stays
+     * usable, and a critical notification says so.
+     */
+    fun put(name: String, value: String, mustEncrypt: Boolean = false) = synchronized(LOCK) {
         val sealed = seal(value)
         if (sealed != null) prefs.edit().putString("$name.enc", sealed).remove(name).apply()
+        else if (mustEncrypt && value.isNotEmpty()) throw Unavailable()
         else prefs.edit().putString(name, value).remove("$name.enc").apply()
     }
+
+    /** The keystore can't encrypt, so a secret was not stored. The dashboard shows the message. */
+    class Unavailable : IllegalStateException(
+        "This phone's keystore isn't working, so Homedroid won't store this secret: it would be unencrypted. " +
+            "Restarting the phone often fixes it.")
 
     fun remove(name: String) = synchronized(LOCK) { prefs.edit().remove(name).remove("$name.enc").apply() }
 
@@ -125,6 +137,8 @@ class SecretStore(private val prefs: SharedPreferences, private val sealer: Secr
             warned = true
             Log.w("Homedroid", "Secrets stay unencrypted: $message")
             Jobs.line("Secrets: $message; they stay unencrypted on this phone")
+            Events.emit("secrets.unencrypted", "Secrets can't be encrypted on this phone",
+                "The Android keystore failed ($message). Homedroid's own keys stay unencrypted, and secrets you enter are refused. Restarting the phone often fixes it.")
         }
     }
 }

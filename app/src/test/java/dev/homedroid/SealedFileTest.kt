@@ -64,6 +64,12 @@ class SealedFileTest {
         assertTrue(warnings.toString(), warnings.isNotEmpty() && warnings.all { it.startsWith("keystore unavailable") })
     }
 
+    @Test fun aSecretTheUserTypedIsRefusedRatherThanStoredInPlaintext() {
+        val f = File(tmp.root, "ddns.json")
+        assertThrows(SecretStore.Unavailable::class.java) { SealedFile(f, BrokenSealer, warnings::add).write(key, mustEncrypt = true) }
+        assertFalse("nothing stored", f.exists() || File(tmp.root, "ddns.json.enc").exists())
+    }
+
     @Test fun aKeyTheKeystoreCanNoLongerOpenReadsAsMissing() {
         val f = File(tmp.root, "server.pk8")
         SealedFile(f, TestSealer(), warnings::add).write(key)

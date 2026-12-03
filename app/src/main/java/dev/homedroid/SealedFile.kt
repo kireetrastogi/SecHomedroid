@@ -34,8 +34,8 @@ class SealedFile(
         return plain
     }
 
-    /** Stores [bytes] encrypted, or in plaintext without a working keystore. */
-    fun write(bytes: ByteArray) {
+    /** Stores [bytes] encrypted, or in plaintext without a working keystore (unless [mustEncrypt]: see [SecretStore.put]). */
+    fun write(bytes: ByteArray, mustEncrypt: Boolean = false) {
         val value = Base64.getEncoder().encodeToString(bytes)
         val envelope = try {
             SecretEnvelope.seal(sealer, value).takeIf { SecretEnvelope.open(sealer, it) == value }
@@ -48,6 +48,7 @@ class SealedFile(
             ownerOnly(sealed)
             if (file.exists()) wipe(file)
         } else {
+            if (mustEncrypt) throw SecretStore.Unavailable()
             writeDurably(file, bytes)
             ownerOnly(file)
             sealed.delete()

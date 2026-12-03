@@ -234,6 +234,8 @@ class Http(
                 Response.error(400, "invalid JSON")
             } catch (_: IllegalArgumentException) {
                 Response.error(400, "invalid request")
+            } catch (e: SecretStore.Unavailable) {
+                Response.error(503, e.message ?: "keystore unavailable")
             } catch (_: Exception) {
                 Response.error(500, "request failed")
             }

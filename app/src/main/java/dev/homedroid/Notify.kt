@@ -199,7 +199,7 @@ class Notifier(private val ctx: Context, paths: Paths) {
                 if (body.has("webhookSecret")) {
                     val secret = body.optString("webhookSecret")
                     if (secret.length > 200) return Response.error(400, "The webhook secret is too long")
-                    if (secret.isEmpty()) secrets.remove("webhook_secret") else secrets.put("webhook_secret", secret)
+                    if (secret.isEmpty()) secrets.remove("webhook_secret") else secrets.put("webhook_secret", secret, mustEncrypt = true)
                 }
                 settings = s
                 Response.json(json())

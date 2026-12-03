@@ -99,7 +99,7 @@ class Config(ctx: Context) {
 
     var tunnelToken: String
         get() = secrets.get("tunnel_token").orEmpty()
-        set(v) = secrets.put("tunnel_token", v)
+        set(v) = secrets.put("tunnel_token", v, mustEncrypt = true)
 
     var tailscaleEnabled: Boolean
         get() = prefs.getBoolean("tailscale", false)
@@ -108,7 +108,7 @@ class Config(ctx: Context) {
     /** Optional; without one, the dashboard shows a login link instead. */
     var tailscaleAuthKey: String
         get() = secrets.get("tailscale_authkey").orEmpty()
-        set(v) = secrets.put("tailscale_authkey", v)
+        set(v) = secrets.put("tailscale_authkey", v, mustEncrypt = true)
 
     var tailscaleHostname: String
         get() = prefs.getString("tailscale_hostname", null) ?: "homedroid"

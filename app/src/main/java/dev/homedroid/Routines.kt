@@ -393,8 +393,9 @@ class Routines(context: Context, private val ai: Ai) {
                 newSecrets["telegram_token"] = it
             }
         }
+        // Secrets first: if the keystore refuses them, nothing of this change is saved.
+        newSecrets.forEach { (name, value) -> if (value == null) secrets.remove(name) else secrets.put(name, value, mustEncrypt = true) }
         e.commit()
-        newSecrets.forEach { (name, value) -> if (value == null) secrets.remove(name) else secrets.put(name, value) }
         // Check the email login right away, so mistakes show now rather than at 7 am.
         if (b.optJSONObject("email")?.optString("host")?.isNotEmpty() == true) {
             try { mail() } catch (ex: Exception) { return Response.error(400, "Saved, but reading email failed: ${ex.message}") }

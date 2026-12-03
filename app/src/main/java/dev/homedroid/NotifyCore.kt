@@ -30,6 +30,7 @@ object NotifyCore {
         EventType("token.created", "An API token was made", Severity.WARN, security = true, dedupeMinutes = 0),
         EventType("token.revoked", "An API token was revoked", Severity.INFO, security = true, dedupeMinutes = 0),
         EventType("device.paired", "A computer or phone was paired", Severity.WARN, security = true, dedupeMinutes = 0),
+        EventType("secrets.unencrypted", "Secrets can't be encrypted (keystore failure)", Severity.CRITICAL, security = true, dedupeMinutes = 24 * 60),
         EventType("storage.low", "Storage is almost full", Severity.WARN, dedupeMinutes = 6 * 60),
         EventType("battery.hot", "The battery is hot", Severity.WARN, dedupeMinutes = 2 * 60),
         EventType("update.available", "A Homedroid update is available", Severity.INFO, dedupeMinutes = 7 * 24 * 60),
