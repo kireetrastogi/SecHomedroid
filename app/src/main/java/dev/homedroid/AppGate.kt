@@ -62,9 +62,9 @@ object GateCore {
         URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
     }
 
-    /** The Cookie header without [name] (the dashboard session is Homedroid's, not the app's); null if nothing is left. */
-    fun stripCookie(cookie: String?, name: String): String? = cookie?.split(';')?.map { it.trim() }
-        ?.filter { it.isNotEmpty() && it.substringBefore('=') != name }?.joinToString("; ")?.ifEmpty { null }
+    /** The Cookie header without [names] (the dashboard session is Homedroid's, not the app's); null if nothing is left. */
+    fun stripCookie(cookie: String?, names: Collection<String>): String? = cookie?.split(';')?.map { it.trim() }
+        ?.filter { it.isNotEmpty() && it.substringBefore('=') !in names }?.joinToString("; ")?.ifEmpty { null }
 
     private val HOP_BY_HOP = setOf("connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "host", "cookie")
 
@@ -73,10 +73,10 @@ object GateCore {
      * headers without hop-by-hop ones and without the dashboard cookie, and one request per
      * connection, except a WebSocket upgrade, which keeps its Upgrade headers.
      */
-    fun requestHead(method: String, target: String, headers: Map<String, String>, port: Int, cookieName: String): String {
+    fun requestHead(method: String, target: String, headers: Map<String, String>, port: Int, cookieNames: Collection<String>): String {
         val sb = StringBuilder("$method $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n")
         for ((k, v) in headers) if (k !in HOP_BY_HOP) sb.append(k).append(": ").append(v).append("\r\n")
-        stripCookie(headers["cookie"], cookieName)?.let { sb.append("cookie: ").append(it).append("\r\n") }
+        stripCookie(headers["cookie"], cookieNames)?.let { sb.append("cookie: ").append(it).append("\r\n") }
         if (isUpgrade(headers)) sb.append("connection: Upgrade\r\nupgrade: ").append(headers["upgrade"]).append("\r\n")
         else sb.append("connection: close\r\n")
         return sb.append("\r\n").toString()
@@ -116,7 +116,7 @@ class AppGate(
     val port: Int,
     val internalPort: Int,
     private val open: List<String>,
-    private val cookieName: String,
+    private val cookieNames: Collection<String>,
     private val session: (Request) -> Boolean,
     private val login: (Request, String) -> Result<String>,
     /** The dashboard firewall: a gate login gives a dashboard session, so its rules apply here too. */
@@ -172,7 +172,7 @@ class AppGate(
         upstream.use { up ->
             up.soTimeout = 15 * 60_000 // long polls answer well within this
             val upOut = up.getOutputStream()
-            upOut.write(GateCore.requestHead(r.method, r.target, r.headers, internalPort, cookieName).toByteArray())
+            upOut.write(GateCore.requestHead(r.method, r.target, r.headers, internalPort, cookieNames).toByteArray())
             if (r.length > 0) r.bodyTo(upOut)
             upOut.flush()
             if (GateCore.isUpgrade(r.headers)) {

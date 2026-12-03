@@ -57,7 +57,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
   const later = (fn, ms = delayMs) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const phones = () => [cluster.self, ...cluster.members];
   const phoneById = id => need(phones().find(p => p.id === id), 'No such phone');
-  const session = req => /(?:^|;\s*)homedroid_session=([^;]+)/.exec(req.headers.cookie || '')?.[1];
+  const session = req => /(?:^|;\s*)hd_session=([^;]+)/.exec(req.headers.cookie || '')?.[1];
   // API tokens, kept like the phone does (Settings → API tokens); the mock keeps the secret to compare.
   const apiTokens = () => (cluster.self.apiTokens ??= []);
   const tokenOf = req => {
@@ -66,7 +66,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
   };
   // "Bearer <password>" is a convenience for these tests only: the phone no longer accepts it.
   const authorized = req => cluster.self.sessions.has(session(req)) || req.headers.authorization === 'Bearer ' + cluster.self.password || !!tokenOf(req);
-  const cookie = token => `homedroid_session=${token}; Path=/; HttpOnly; SameSite=Strict${token ? '' : '; Max-Age=0'}`;
+  const cookie = token => `hd_session=${token}; Path=/; HttpOnly; SameSite=Strict${token ? '' : '; Max-Age=0'}`;
   const newSession = res => { const token = F.hex(40); cluster.self.sessions.add(token); send(res, ok, 200, {'Set-Cookie': cookie(token)}); };
   const job = (p, title, done, lines = F.installLines(title)) => {
     const error = F.startJob(p, title, lines, {stepMs: jobStepMs, onDone: done});

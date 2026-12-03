@@ -99,8 +99,8 @@ class Dashboard(private val ctx: Context) {
             val want = apps.isInstalled(app)
             val have = gates[app.id]
             if (want && have == null) {
-                val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, COOKIE,
-                    session = { r -> synchronized(auth) { auth.session(r.cookie(COOKIE)) } },
+                val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, AuthSecurity.SESSION_COOKIES,
+                    session = { r -> synchronized(auth) { hasSession(r) } },
                     login = ::gateLogin, allowed = firewall::allows, tls = https?.ssl)
                 try {
                     gate.start()
@@ -123,9 +123,11 @@ class Dashboard(private val ctx: Context) {
         noteLogin(r, result)
         if (!result.accepted) return Result.failure(IllegalStateException(
             if (result.retrySeconds > 0) "Too many password attempts. Try again in ${result.retrySeconds} seconds." else "Incorrect password"))
-        Result.success("$COOKIE=${auth.newSession()}; Max-Age=${AuthSecurity.SESSION_MS / 1000}; Path=/; HttpOnly; SameSite=Strict" +
-            if (r.secure || AuthSecurity.secureCookie(r.headers)) "; Secure" else "")
+        Result.success(AuthSecurity.sessionCookie(auth.newSession(), r.secure || AuthSecurity.secureCookie(r.headers)))
     }
+
+    /** A valid dashboard session cookie, over either transport (callers hold [auth]'s lock). */
+    private fun hasSession(r: Request) = AuthSecurity.sessionTokens(r::cookie).any(auth::session)
 
     fun stop() {
         if (phoneInstance === this) phoneInstance = null
@@ -214,7 +216,7 @@ class Dashboard(private val ctx: Context) {
 
     /** Still logged in: rechecked while a forwarded terminal is open (a revoked token closes it). */
     private fun sessionValid(r: Request) = synchronized(auth) {
-        auth.session(r.cookie(COOKIE)) || AuthSecurity.bearer(r.headers)?.let { tokenFor(it) }
+        hasSession(r) || AuthSecurity.bearer(r.headers)?.let { tokenFor(it) }
             ?.let { ApiTokensCore.allows(it, r.method, r.path) } == true
     }
 
@@ -303,8 +305,9 @@ class Dashboard(private val ctx: Context) {
         val seg = r.path.removePrefix("/api/").split('/')
         return when {
             r.method == "POST" && seg == listOf("logout") -> {
-                auth.logout(r.cookie(COOKIE))
-                Response.json(JSONObject().put("ok", true), headers = mapOf("Set-Cookie" to "$COOKIE=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"))
+                AuthSecurity.sessionTokens(r::cookie).forEach(auth::logout)
+                val secure = r.secure || AuthSecurity.secureCookie(r.headers)
+                Response.json(JSONObject().put("ok", true), headers = mapOf("Set-Cookie" to AuthSecurity.sessionCookie("", secure, 0)))
             }
             seg.firstOrNull() == "camera" -> cameraRoute(r, seg.drop(1))
             seg.firstOrNull() == "ai" && seg.getOrNull(1) in setOf("routines", "briefs", "speak") -> routines.handle(r, seg.drop(1))
@@ -397,8 +400,7 @@ class Dashboard(private val ctx: Context) {
         val token = auth.newSession()
         return Response.json(
             JSONObject().put("ok", true),
-            headers = mapOf("Set-Cookie" to "$COOKIE=$token; Max-Age=${AuthSecurity.SESSION_MS / 1000}; Path=/; HttpOnly; SameSite=Strict" +
-                if (r.secure || AuthSecurity.secureCookie(r.headers)) "; Secure" else ""),
+            headers = mapOf("Set-Cookie" to AuthSecurity.sessionCookie(token, r.secure || AuthSecurity.secureCookie(r.headers))),
         )
     }
 
@@ -409,7 +411,7 @@ class Dashboard(private val ctx: Context) {
      * it neither counts toward the lockout nor tells anyone whether the password was right.
      */
     private fun authorized(r: Request): Response? = synchronized(auth) {
-        if (auth.session(r.cookie(COOKIE))) return null
+        if (hasSession(r)) return null
         val bearer = AuthSecurity.bearer(r.headers) ?: return Response.error(401, "log in first")
         if (!bearer.startsWith(ApiTokensCore.PREFIX)) return Response.error(401,
             "The dashboard password is no longer accepted as a Bearer token. Make an API token under Settings → API tokens and send that instead.")
@@ -435,7 +437,7 @@ class Dashboard(private val ctx: Context) {
 
     /** Listing, making and revoking API tokens: only from a logged-in browser on this phone. */
     private fun tokensRoute(r: Request, seg: List<String>, peer: Peer?): Response = synchronized(apiTokensLock) {
-        if (peer != null || !auth.session(r.cookie(COOKIE))) return Response.error(403, "Manage API tokens from the dashboard on this phone")
+        if (peer != null || !hasSession(r)) return Response.error(403, "Manage API tokens from the dashboard on this phone")
         val now = System.currentTimeMillis()
         val tokens = ApiTokensCore.parse(cfg.apiTokens)
         fun list(l: List<ApiTokensCore.Token>) = JSONObject().put("tokens", jsonArray(l.sortedByDescending { it.created }.map { it.toPublic(now) }))
@@ -987,7 +989,7 @@ class Dashboard(private val ctx: Context) {
             return synchronized(live.auth) {
                 if (phoneInstance !== live) null else {
                     val token = live.auth.newSession()
-                    "$COOKIE=$token; Max-Age=${AuthSecurity.SESSION_MS / 1000}; Path=/; HttpOnly; SameSite=Strict"
+                    AuthSecurity.sessionCookie(token, secure = false) // the phone's own WebView, on http://127.0.0.1
                 }
             }
         }
@@ -1006,7 +1008,6 @@ class Dashboard(private val ctx: Context) {
             }
         }
 
-        private const val COOKIE = "homedroid_session"
         private val VENDOR = setOf("xterm.js", "xterm.css", "addon-fit.js", "JetBrainsMono-Regular.woff2")
 
         private val SECURITY_HEADERS = mapOf(

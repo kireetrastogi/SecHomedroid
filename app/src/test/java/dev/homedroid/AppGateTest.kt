@@ -35,7 +35,7 @@ class AppGateTest {
                 Thread { serveApp(s) }.apply { isDaemon = true }.start()
             }
         }.apply { isDaemon = true }.start()
-        gate = AppGate("Syncthing", 0, app.localPort, listOf("/.well-known/"), "homedroid_session",
+        gate = AppGate("Syncthing", 0, app.localPort, listOf("/.well-known/"), listOf("homedroid_session"),
             session = { it.cookie("homedroid_session") == "good" },
             login = { _, pw -> if (pw == "right") Result.success("homedroid_session=good; Path=/; HttpOnly; SameSite=Strict") else Result.failure(Exception("Incorrect password")) },
             allowed = { !blocked },
