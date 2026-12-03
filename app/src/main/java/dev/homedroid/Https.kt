@@ -12,7 +12,7 @@ import java.util.Base64
  * The dashboard's HTTPS: this phone's certificate authority (see [TlsCore]) and the server
  * certificate it keeps current for the phone's addresses. The root is what you install on your
  * devices; its key was thrown away when it signed the intermediate, whose key is kept encrypted
- * with the Android Keystore ([SecretStore]). The server certificate is renewed when an address
+ * with the Android Keystore ([SecretStore]), as is the server certificate's ([SealedFile]). The server certificate is renewed when an address
  * changes or it gets old, without restarting anything.
  */
 class HttpsGateway(ctx: Context, paths: Paths) {
@@ -21,7 +21,7 @@ class HttpsGateway(ctx: Context, paths: Paths) {
     private val rootFile = File(dir, ROOT)
     private val interFile = File(dir, "intermediate.der")
     private val serverFile = File(dir, "server.der")
-    private val serverKeyFile = File(dir, "server.pk8")
+    private val serverKey = SealedFile(File(dir, "server.pk8"))
 
     val authority: TlsCore.Authority = loadOrCreate()
     val keys: TlsCore.ServerKeys
@@ -30,7 +30,7 @@ class HttpsGateway(ctx: Context, paths: Paths) {
     init {
         val existing = runCatching {
             TlsCore.ServerKeys(arrayOf(TlsCore.parse(serverFile.readBytes()), authority.intermediate),
-                KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(serverKeyFile.readBytes())))
+                KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(serverKey.read() ?: error("no key"))))
         }.getOrNull()
         keys = existing ?: issue(null)
         refresh()
@@ -64,9 +64,8 @@ class HttpsGateway(ctx: Context, paths: Paths) {
     private fun issue(into: TlsCore.ServerKeys?): TlsCore.ServerKeys {
         val k = TlsCore.newKeyPair()
         val cert = TlsCore.parse(TlsCore.issueServer(k.public, authority.intermediate, authority.key, names(), System.currentTimeMillis()))
-        writeDurably(serverKeyFile, k.private.encoded)
+        serverKey.write(k.private.encoded)
         writeDurably(serverFile, cert.encoded)
-        serverKeyFile.setReadable(false, false); serverKeyFile.setReadable(true, true)
         val chain = arrayOf(cert, authority.intermediate)
         return into?.also { it.chain = chain; it.key = k.private } ?: TlsCore.ServerKeys(chain, k.private)
     }
