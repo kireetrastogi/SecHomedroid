@@ -294,6 +294,22 @@ test('the dashboard explains HTTPS in Settings, with install steps for each syst
   assert.match(html, /\$\{h\.secure \|\| h\.httpsOnly \? '' : 'disabled'\}/, 'HTTPS only can only be switched on from an HTTPS page');
 });
 
+test('Home Assistant is served by the login gate, so it opens over HTTPS too', () => {
+  const catalog = JSON.parse(require('node:fs').readFileSync('app/src/main/assets/apps.json', 'utf8'));
+  const ha = catalog.find(a => a.id === 'homeassistant');
+  assert.equal(ha.port, 8123);
+  assert.equal(ha.gate.internalPort, 18123);
+  // The companion app's own login and API pass without a dashboard session; setup (onboarding) does not.
+  for (const p of ['/auth/', '/api/websocket', '/api/webhook/']) assert.ok(ha.gate.open.includes(p), p);
+  assert.ok(!ha.gate.open.some(p => p === '/' || p === '/api/' || p.startsWith('/api/onboarding') || p.startsWith('/onboarding')));
+  const run = ha.run.join('\n');
+  // 2026.12+ keeps its HTTP settings in .storage/http and reads the YAML only once, so both are set.
+  assert.match(run, /"server_host": \["127\.0\.0\.1"\], "server_port": 18123/);
+  assert.match(run, /os\.path\.join\(d, "\.storage", "http"\)/);
+  assert.match(run, /ours = "\\nhttp:\\n  server_host: 127\.0\.0\.1\\n  server_port: 18123\\n"/);
+  assert.match(run, /exec \/opt\/homeassistant\/bin\/hass --config \/var\/lib\/homeassistant$/);
+});
+
 test('Open links use https:// only for apps whose port answers it, and only when the page itself is HTTPS', async t => {
   const f = await fixture(t);
   const apps = (await f.request('modules')).data.apps;
