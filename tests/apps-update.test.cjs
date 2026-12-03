@@ -26,13 +26,14 @@ test('apk apps list non-empty packages matching their install script', () => {
   }
 });
 
-test('oci apps pin immutable image tags (never :latest)', () => {
+test('oci apps pin images by tag and digest (never :latest)', () => {
   for (const app of catalog.filter(a => a.update.kind === 'oci')) {
     const entries = Object.entries(app.images || {});
     assert.ok(entries.length > 0, `${app.id} oci update requires non-empty images`);
     for (const [key, ref] of entries) {
       assert.ok(!ref.endsWith(':latest'), `${app.id} image "${key}" must not use :latest (${ref})`);
-      assert.ok(ref.includes(':') || ref.includes('@sha256:'), `${app.id} image "${key}" must pin a version tag or digest (${ref})`);
+      // The tag says which version it is; the digest makes it that exact image (Oci checks it).
+      assert.match(ref, /^[^@]+:[^/@]+@sha256:[0-9a-f]{64}$/, `${app.id} image "${key}" must be name:tag@sha256:<digest> (${ref})`);
     }
   }
 });
