@@ -108,7 +108,8 @@ fn handle(s: &mut TcpStream, app: &Arc<App>) -> io::Result<()> {
                 let code = value["code"]
                     .as_str()
                     .ok_or_else(|| invalid("code required"))?;
-                app.update_config(app::pair(address, code)?)
+                let key = value["key"].as_str().unwrap_or_default();
+                app.update_config(app::pair(address, code, key)?)
             }
             "/api/unpair" => {
                 app.stop_camera()?;

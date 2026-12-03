@@ -12,15 +12,23 @@ HTTP like the dashboard; use Tailscale for remote use).
 ## Pairing
 
 1. The user opens **Desktop** in the phone app or dashboard and taps **Pair a computer**. The
-   phone shows a 6-digit code, valid for 5 minutes, single use.
-2. The desktop app asks for the phone's address and the code and calls:
+   phone shows a 6-digit code, valid for 5 minutes, single use, and the phone key: the
+   fingerprint of the P-256 key the phone signs actions with (the first 80 bits of
+   SHA-256 of its uncompressed point, in Crockford base32, as `7K2Q-9XMB-4TRV-0HCE`).
+2. The desktop app asks for the phone's address, the code and the key and calls:
 
 ```
 POST /desktop/v1/pair
 {"code": "123456", "name": "Sudipta's laptop", "os": "windows|linux|macos", "version": "0.9.5"}
-→ 200 {"token": "<64 hex chars>", "computerId": "c-3f2a9b", "phone": "Pixel 6", "phoneId": "<cluster id or install id>"}
+→ 200 {"token": "<64 hex chars>", "computerId": "c-3f2a9b", "phone": "Pixel 6", "phoneId": "<cluster id or install id>",
+        "publicKey": "04<128 hex chars: the uncompressed P-256 point>"}
 → 403 {"error": "That code is wrong or expired"}
 ```
+
+The desktop app computes the fingerprint of `publicKey` and refuses the pairing (saving
+nothing) unless it is the key the person typed, and keeps the key. The link is plain HTTP, so
+this is what stops a device in the middle from pairing in the phone's place and then sending
+its own actions.
 
 Wrong codes are rate limited (5 per minute per address; IPv6 clients count per /64). A code is also
 invalidated after 10 wrong guesses in total, from any addresses; the phone then needs a new one. The token is stored by the desktop
@@ -31,7 +39,7 @@ can be removed on the phone; a removed computer's requests get 401 and it shows 
 Every other request carries `Authorization: Bearer <token>`.
 
 ```
-GET /desktop/v1/hello → {"phone": "Pixel 6", "computerId": "c-3f2a9b", "cameras": [{"id": "0", "facing": "back", "sizes": [[1920,1080],[1280,720],[640,480]], "fps": [15,30], "capabilities": {"torch": true, "zoom": [1.0, 8.0]}}], "features": ["webcam", "macros"]}
+GET /desktop/v1/hello → {"phone": "Pixel 6", "computerId": "c-3f2a9b", "publicKey": "04…", "cameras": [{"id": "0", "facing": "back", "sizes": [[1920,1080],[1280,720],[640,480]], "fps": [15,30], "capabilities": {"torch": true, "zoom": [1.0, 8.0]}}], "features": ["webcam", "macros"]}
 ```
 
 ## Webcam
@@ -108,12 +116,24 @@ Keys that are absent or `false`/empty are unsupported. `sizes` lists only even s
 The desktop app keeps one long-lived request open:
 
 ```
-GET /desktop/v1/events
+GET /desktop/v1/events?nonce=<32 hex chars, new and random for each request>
 → 200, Content-Type: application/x-ndjson, chunked; one JSON object per line:
 {"type": "hello", "computerId": "c-3f2a9b"}
 {"type": "ping"}                                   (every 15 s; reconnect if nothing for 45 s)
-{"type": "action", "id": "a-17", "action": {...}}  (see below)
+{"type": "action", "id": "a-17", "signed": "<JSON text>", "sig": "<128 hex chars>"}
+→ 400 without a valid nonce (an older desktop app: "Update Homedroid Desktop")
 ```
+
+`signed` is the JSON text
+`{"v":1,"phone":"<phoneId>","computer":"<computerId>","nonce":"<the nonce>","id":"a-17","action":{...}}`
+and `sig` the phone key's ECDSA P-256 / SHA-256 signature of its exact UTF-8 bytes, as raw
+r ‖ s (32 bytes each). Before it parses `signed`, the desktop app verifies `sig` with the key
+kept at pairing, then requires its own `computerId`, the phone's `phoneId`, the nonce of this
+request and the event's `id`; anything else is acknowledged as refused and never run, and an
+`id` seen before on the same request is ignored. Before opening the stream it checks that
+`hello`'s `publicKey` is still the kept key ("Pair this computer again" otherwise). A
+pairing from before actions were signed has no kept key: its actions are refused until it
+pairs again.
 
 and acknowledges each action:
 
@@ -145,7 +165,8 @@ Key names: `ctrl`, `shift`, `alt`, `meta` (Windows/Command key), `enter`, `tab`,
 `pagedown`, `f1`–`f24`, `a`–`z`, `0`–`9`, `printscreen`, and single printable characters.
 
 Every action object may have `"computer": "<computerId>"` on the phone side; the phone only
-sends it to that computer (or to all connected ones when absent).
+sends it to that computer (or to all connected ones when absent). The signed `computer` field
+is what the desktop app checks.
 
 ## MacroPads on the phone (for reference)
 
@@ -180,5 +201,5 @@ Dashboard API (session-authenticated, like the rest of `/api`):
 - `GET /api/macropads` → the JSON above plus `"computers": [{"id","name","os","online","lastSeen"}]`
 - `PUT /api/macropads` (whole document, validated)
 - `POST /api/macropads/press {"profile","page","button"}` → `{"ok": true}` or error (test a button from the dashboard)
-- `POST /api/desktop/pair` → `{"code": "123456", "expires": <ms>}`;
+- `POST /api/desktop/pair` → `{"code": "123456", "expires": <ms>, "key": "7K2Q-9XMB-4TRV-0HCE"}`;
   `GET /api/desktop/computers`; `DELETE /api/desktop/computers/<id>`

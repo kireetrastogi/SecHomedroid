@@ -540,4 +540,6 @@
     <string name="job_progress_pair">%1$s / %2$s</string>
     <string name="job_progress_percent">%1$d%%</string>
     <string name="job_progress_line">%1$s · %2$s</string>
+    <string name="desktop_pair_key">手機金鑰：%1$s</string>
+    <string name="desktop_pair_key_body">Homedroid Desktop 會連同配對碼要求輸入此金鑰。它會確認所連線的手機持有此金鑰，之後只執行由這支手機簽署的動作。</string>
 </resources>

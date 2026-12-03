@@ -543,4 +543,7 @@
     <string name="job_progress_pair">%1$s / %2$s</string>
     <string name="job_progress_percent">%1$d%%</string>
     <string name="job_progress_line">%1$s · %2$s</string>
+    <!-- Pairing a computer (MacroPads): the phone's signing key the computer checks -->
+    <string name="desktop_pair_key">Phone key: %1$s</string>
+    <string name="desktop_pair_key_body">Homedroid Desktop asks for this key with the code. It checks the phone it reaches has this key, and from then on runs only actions this phone signed.</string>
 </resources>

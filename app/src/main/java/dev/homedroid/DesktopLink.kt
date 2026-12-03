@@ -25,7 +25,8 @@ class DesktopLink private constructor(private val ctx: Context) {
         }
     }
     private data class Computer(val id: String, val name: String, val os: String, val version: String, val hash: String, var seen: Long)
-    private data class Stream(val queue: ArrayBlockingQueue<JSONObject> = ArrayBlockingQueue(32), @Volatile var active: Boolean = true)
+    /** [nonce]: chosen by the computer for this stream; every action on it is signed with it. */
+    private data class Stream(val nonce: String, val queue: ArrayBlockingQueue<JSONObject> = ArrayBlockingQueue(32), @Volatile var active: Boolean = true)
     private val file = AtomicFile(File(ctx.filesDir, "desktop.json"))
     private val computers = LinkedHashMap<String, Computer>()
     private val streams = HashMap<String, Stream>()
@@ -34,6 +35,24 @@ class DesktopLink private constructor(private val ctx: Context) {
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "desktop-acks").apply { isDaemon = true } }
     private val phoneId = ctx.getSharedPreferences("desktop", Context.MODE_PRIVATE).let { prefs ->
         prefs.getString("phoneId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("phoneId", it).apply() }
+    }
+    /** Signs every action this phone sends a computer; its fingerprint is shown when pairing. */
+    private val signer: DesktopSigning.Signer = loadSigner()
+    private fun loadSigner(): DesktopSigning.Signer {
+        val dir = File(ctx.filesDir, "desktop").also { it.mkdirs() }
+        val key = SealedFile(File(dir, "link-key.pk8"))
+        val pub = File(dir, "link-key.pub")
+        val stored = runCatching {
+            val f = java.security.KeyFactory.getInstance("EC")
+            DesktopSigning.Signer(f.generatePrivate(java.security.spec.PKCS8EncodedKeySpec(key.read() ?: error("none"))),
+                f.generatePublic(java.security.spec.X509EncodedKeySpec(pub.readBytes())))
+        }.getOrNull()
+        if (stored != null) return stored
+        if (key.exists()) Jobs.line("Desktop: this phone's signing key could not be read; made a new one, so pair your computers again")
+        val pair = DesktopSigning.newKeyPair()
+        writeDurably(pub, pair.public.encoded)
+        key.write(pair.private.encoded)
+        return DesktopSigning.Signer(pair.private, pair.public)
     }
     init {
         if (file.baseFile.exists()) {
@@ -49,7 +68,8 @@ class DesktopLink private constructor(private val ctx: Context) {
         }
         timer.scheduleWithFixedDelay({ acknowledgements.expire() }, 250, 250, TimeUnit.MILLISECONDS)
     }
-    @Synchronized fun issueCode(): JSONObject = pairing.issue()
+    /** A pairing code, and the phone key's fingerprint the computer must be given with it. */
+    @Synchronized fun issueCode(): JSONObject = pairing.issue().put("key", signer.fingerprint)
     @Synchronized private fun save() {
         val list = JSONArray()
         computers.values.forEach { list.put(publicJson(it).put("tokenHash", it.hash).put("version", it.version).also { o -> o.remove("online") }) }
@@ -94,14 +114,16 @@ class DesktopLink private constructor(private val ctx: Context) {
                 val token = DesktopCore.token(); val id = "c-${UUID.randomUUID()}"
                 computers[id] = Computer(id, name, os, version, DesktopCore.hash(token), System.currentTimeMillis())
                 try { save() } catch (e: Exception) { computers.remove(id); throw e }
-                Response.json(JSONObject().put("token", token).put("computerId", id).put("phone", Build.MODEL).put("phoneId", phoneId))
+                Response.json(JSONObject().put("token", token).put("computerId", id).put("phone", Build.MODEL).put("phoneId", phoneId)
+                    .put("publicKey", signer.publicHex))
             }
         }
         val id = authenticate(r) ?: return Response.error(401, "Pair again")
         return when (r.method to r.path) {
-            "GET" to "/desktop/v1/hello" -> Response.json(JSONObject().put("phone", Build.MODEL).put("computerId", id)
+            "GET" to "/desktop/v1/hello" -> Response.json(JSONObject().put("phone", Build.MODEL).put("computerId", id).put("publicKey", signer.publicHex)
                 .put("cameras", DesktopWebcamService.cameras(ctx)).put("features", JSONArray(listOf("webcam", "macros"))))
-            "GET" to "/desktop/v1/events" -> events(id)
+            "GET" to "/desktop/v1/events" -> r.query["nonce"].takeIf(DesktopSigning::validNonce)?.let { events(id, it) }
+                ?: Response.error(400, "Update Homedroid Desktop: this phone signs the actions it sends")
             "POST" to "/desktop/v1/ack" -> {
                 val a = r.json(); val ok = a.get("ok"); require(ok is Boolean)
                 val error = if (ok) null else a.optString("error", "Action failed").take(512)
@@ -114,13 +136,13 @@ class DesktopLink private constructor(private val ctx: Context) {
             else -> Response.error(404, "No such desktop endpoint")
         }
     }
-    @Synchronized private fun events(id: String): Response {
+    @Synchronized private fun events(id: String, nonce: String): Response {
         if (!paired(id)) return Response.error(401, "Pair again")
         // A restarted computer may leave a half-open stream behind (a firewall in stealth mode
         // drops the reset, so it lingers for minutes). The token proves it is the same
         // computer, so the newer stream wins; the old loop ends at its next poll.
         streams[id]?.active = false
-        val stream = Stream(); streams[id] = stream
+        val stream = Stream(nonce); streams[id] = stream
         fun valid() = stream.active && paired(id)
         return Response(200, byteArrayOf(), "application/x-ndjson", chunked = true, streamAuthorized = ::valid,
             stream = { out ->
@@ -128,8 +150,11 @@ class DesktopLink private constructor(private val ctx: Context) {
                 while (valid()) {
                     val next = stream.queue.poll(15, TimeUnit.SECONDS) ?: JSONObject().put("type", "ping")
                     if (!valid()) break
-                    if (next.optString("type") == "action" && !acknowledgements.isPending(next.getString("id"), id)) continue
-                    out.write(DesktopCore.ndjson(next)); out.flush()
+                    val wire = if (next.optString("type") != "action") next else {
+                        if (!acknowledgements.isPending(next.getString("id"), id)) continue
+                        DesktopSigning.wire(signer, phoneId, id, stream.nonce, next.getString("id"), next.getJSONObject("action"))
+                    }
+                    out.write(DesktopCore.ndjson(wire)); out.flush()
                     synchronized(this) { computers[id]?.seen = System.currentTimeMillis() }
                 }
             }, onClose = {

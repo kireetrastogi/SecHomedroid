@@ -549,4 +549,6 @@
     <string name="job_progress_pair">%1$s / %2$s</string>
     <string name="job_progress_percent">%1$d%%</string>
     <string name="job_progress_line">%1$s · %2$s</string>
+    <string name="desktop_pair_key">Ключ телефона: %1$s</string>
+    <string name="desktop_pair_key_body">Homedroid Desktop запрашивает этот ключ вместе с кодом. Он проверяет, что найденный телефон имеет этот ключ, и с этого момента выполняет только действия, подписанные этим телефоном.</string>
 </resources>

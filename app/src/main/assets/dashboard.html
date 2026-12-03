@@ -7780,7 +7780,7 @@ function parseJsonObject(text, allowEmpty = true) {
 const docBody = d => { const o = {...d}; delete o._created; delete o._updated; return o; };
 
 // Desktop & MacroPads
-const pairCommand = (hostPort, code) => `homedroid-desktop pair ${hostPort} ${code}`;
+const pairCommand = (hostPort, code, key) => `homedroid-desktop pair ${hostPort} ${code}${key ? ' ' + key : ''}`;
 const fmtCode = c => String(c).replace(/^(\d{3})(\d{3})$/, '$1 $2');
 const MP_MEDIA = [['play_pause', 'Play / pause'], ['next', 'Next track'], ['previous', 'Previous track'], ['stop', 'Stop'], ['volume_up', 'Volume up'], ['volume_down', 'Volume down'], ['mute', 'Mute']];
 const MP_NAMED = ['ctrl', 'shift', 'alt', 'meta', 'enter', 'tab', 'escape', 'space', 'backspace', 'delete', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown', 'printscreen'];
@@ -8931,7 +8931,9 @@ function drawPair() {
   const p = mp.pair, el = $('#dkPair'); clearInterval(mp.timer);
   if (!p) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="card pad stack"><div class="paircode" aria-live="polite"><span class="pair-code big">${esc(fmtCode(p.code))}</span><span class="hint" id="dkCount"></span></div>
-    <p style="margin:0">On the computer, install <b>Homedroid Desktop</b>, open a terminal and run:</p>${copyLine(pairCommand(dkHostPort(), p.code), 'Command copied')}
+    ${p.key ? `<div class="row" style="gap:8px;flex-wrap:wrap"><span class="hint">Phone key</span><span class="mono" id="dkKey">${esc(p.key)}</span></div>
+    <div class="hint" style="margin-top:-6px">Homedroid Desktop asks for this key with the code. It checks the phone it reaches has this key, and from then on runs only actions this phone signed.</div>` : ''}
+    <p style="margin:0">On the computer, install <b>Homedroid Desktop</b>, open a terminal and run:</p>${copyLine(pairCommand(dkHostPort(), p.code, p.key), 'Command copied')}
     <div class="row" style="flex-wrap:wrap"><a class="btn" href="https://github.com/sudiptacmd/homedroid/releases" target="_blank" rel="noopener">${icon('download')}Download Homedroid Desktop</a>
       <button class="btn ghost" data-act="dkPair">New code</button><button class="btn ghost" data-act="dkPairClose">Done</button></div>
     <div class="hint">The code works once and expires after 5 minutes. The computer connects to this address, so it must be able to reach the phone (same Wi-Fi, Tailscale, or a tunnel).</div></div>`;

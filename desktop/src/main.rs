@@ -6,6 +6,7 @@ mod confirm;
 mod controls;
 mod http;
 mod platform;
+mod signing;
 mod ui;
 
 use std::{io, sync::atomic::Ordering, time::Duration};
@@ -14,8 +15,8 @@ const HELP: &str = "Homedroid Desktop: webcam + MacroPads companion for your Hom
 
 Usage:
   homedroid-desktop [ui]                    Open the local control page (also runs MacroPads)
-  homedroid-desktop pair <address[:port]> <code>
-                                            Pair with the phone (6-digit code from the phone)
+  homedroid-desktop pair <address[:port]> <code> <phone-key>
+                                            Pair with the phone (the code and key it shows)
   homedroid-desktop run [--webcam]          Run MacroPads (and optionally the webcam)
   homedroid-desktop webcam [options]        Run the webcam, MacroPads and the local page
   homedroid-desktop status                  Show pairing, connection and camera statistics
@@ -203,12 +204,13 @@ fn run() -> io::Result<()> {
             Ok(())
         }
         "pair" => {
-            if args.len() != 3 {
+            if args.len() != 4 {
                 return Err(usage(
-                    "Usage: homedroid-desktop pair <phone-address[:port]> <6-digit-code>",
+                    "Usage: homedroid-desktop pair <phone-address[:port]> <6-digit-code> <phone-key>\n\
+                     The phone shows both under Pair a computer.",
                 ));
             }
-            let c = app::pair(&args[1], &args[2])?;
+            let c = app::pair(&args[1], &args[2], &args[3])?;
             c.save()?;
             println!(
                 "Paired with {}. Run `homedroid-desktop` to connect.",

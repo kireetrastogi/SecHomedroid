@@ -442,7 +442,12 @@ class MacroPadActivity : MobileActivity() {
         val expiry = design.text("", TypeStyle.BodySmall, design.p.onSurfaceVariant).apply { gravity = Gravity.CENTER }
         sheet.body.addView(expiry)
         val address = Device.localIps().firstOrNull()?.let { "http://${if (':' in it) "[$it]" else it}:${Config(this).dashboardPort}" } ?: "http://<phone-address>:${Config(this).dashboardPort}"
-        val command = "homedroid-desktop pair $address ${code.getString("code")}"
+        val key = code.getString("key")
+        sheet.body.addView(design.text(getString(R.string.desktop_pair_key, key), TypeStyle.TitleMedium).apply {
+            gravity = Gravity.CENTER; setTextIsSelectable(true); typeface = android.graphics.Typeface.MONOSPACE
+        }, design.lp(top = 4))
+        sheet.body.addView(design.text(getString(R.string.desktop_pair_key_body), TypeStyle.BodySmall, design.p.onSurfaceVariant).apply { gravity = Gravity.CENTER }, design.lp(top = 4))
+        val command = "homedroid-desktop pair $address ${code.getString("code")} $key"
         sheet.body.addView(design.text("1. Install Homedroid Desktop from github.com/sudiptacmd/homedroid/releases.\n\n2. On your computer, run the command below or pair using its local page.\n\n3. Keep Homedroid Desktop running. Your buttons light up when actions are acknowledged.", TypeStyle.BodyMedium), design.lp(top = 20))
         sheet.body.addView(design.text(command, TypeStyle.BodyMedium).apply { setTextIsSelectable(true) }, design.lp(top = 16))
         sheet.body.addView(design.button("Copy pairing command", ButtonKind.Tonal, Icon.Copy) { design.copy("Pairing command", command, sensitive = true) }, design.lp(top = 12))
