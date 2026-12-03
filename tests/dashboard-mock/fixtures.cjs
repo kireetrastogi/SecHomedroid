@@ -562,6 +562,7 @@ const NOTIFY_TYPES = [
   {id: 'token.created', label: 'An API token was made', severity: 'warn', security: true},
   {id: 'token.revoked', label: 'An API token was revoked', severity: 'info', security: true},
   {id: 'device.paired', label: 'A computer or phone was paired', severity: 'warn', security: true},
+  {id: 'secrets.unencrypted', label: "Secrets can't be encrypted (keystore failure)", severity: 'critical', security: true},
   {id: 'storage.low', label: 'Storage is almost full', severity: 'warn', security: false},
   {id: 'battery.hot', label: 'The battery is hot', severity: 'warn', security: false},
   {id: 'update.available', label: 'A Homedroid update is available', severity: 'info', security: false},
