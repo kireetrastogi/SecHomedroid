@@ -471,7 +471,8 @@ function macroRoute(x, H, route, method, b, res, send, raw, url, ctx = {}) {
     return send(res, {ok: true});
   }
   if (route === 'desktop/pair' && method === 'POST') {
-    const code = dk.code = {code: String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), expires: Date.now() + 300000};
+    // key: the phone's signing-key fingerprint (DesktopSigning), the same for every code.
+    const code = dk.code = {code: String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), expires: Date.now() + 300000, key: '7K2Q-9XMB-4TRV-0HCE'};
     // Demo behaviour: someone types the code into Homedroid Desktop a few seconds later and the computer appears (once per code).
     if (ctx.later) ctx.later(() => {
       if (dk.code !== code || dk.computers.some(c => c.id === 'c-demo-pair')) return;

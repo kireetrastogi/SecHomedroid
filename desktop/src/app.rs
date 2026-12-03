@@ -5,10 +5,11 @@ use crate::{
     camera::{self, Options},
     config::Config,
     http::{self, invalid},
+    signing,
 };
 use serde_json::{json, Value};
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     io,
     net::{Shutdown, TcpStream},
     sync::{
@@ -359,7 +360,25 @@ impl App {
             let result = (|| -> io::Result<()> {
                 let hello = http::json(&c.address, &c.token, "GET", "/desktop/v1/hello", None)?;
                 lock(&self.stats).cameras = hello["cameras"].clone();
-                let mut r = http::request(&c.address, &c.token, "GET", "/desktop/v1/events", None)?;
+                // Actions run only if the key pinned at pairing signed them (see signing.rs).
+                let key = if c.phone_key.is_empty() {
+                    None
+                } else if hello["publicKey"].as_str() != Some(c.phone_key.as_str()) {
+                    return Err(invalid(
+                        "The phone's signing key changed (or another device answered). Pair this computer again.",
+                    ));
+                } else {
+                    Some(signing::key(&c.phone_key)?)
+                };
+                let nonce = signing::nonce()?;
+                let mut seen = HashSet::new();
+                let mut r = http::request(
+                    &c.address,
+                    &c.token,
+                    "GET",
+                    &format!("/desktop/v1/events?nonce={nonce}"),
+                    None,
+                )?;
                 if r.status != 200 {
                     return Err(http::failure_of(r));
                 }
@@ -382,16 +401,40 @@ impl App {
                                 .filter(|s| !s.is_empty() && s.len() <= 256)
                                 .ok_or_else(|| invalid("action has no valid id"))?
                                 .to_owned();
-                            if let Some(t) = value["action"]["computer"].as_str() {
-                                if t != c.computer_id {
-                                    let _ =
-                                        Self::ack(&c, &id, &Err(invalid("Wrong target computer")));
+                            // An id seen on this stream already: a replay, never run twice.
+                            if !seen.insert(id.clone()) {
+                                continue;
+                            }
+                            if seen.len() > 4096 {
+                                return Err(invalid("Reconnecting the event stream"));
+                            }
+                            let checked = match &key {
+                                None => Err(invalid(
+                                    "Pair this computer again: it now checks that actions come from your phone",
+                                )),
+                                Some(k) => signing::verify(
+                                    k,
+                                    value["signed"].as_str().unwrap_or_default(),
+                                    value["sig"].as_str().unwrap_or_default(),
+                                    &signing::Expect {
+                                        phone_id: &c.phone_id,
+                                        computer_id: &c.computer_id,
+                                        nonce: &nonce,
+                                        id: &id,
+                                    },
+                                ),
+                            };
+                            let action = match checked {
+                                Ok(a) => a,
+                                Err(e) => {
+                                    self.log(&id, "refused", &Err(invalid(e.to_string())));
+                                    let _ = Self::ack(&c, &id, &Err(e));
                                     continue;
                                 }
-                            }
+                            };
                             let work = Work {
                                 id: id.clone(),
-                                value: value["action"].clone(),
+                                value: action,
                                 config: c.clone(),
                                 generation,
                                 received: Instant::now(),
@@ -565,11 +608,15 @@ impl App {
     }
 }
 
-pub fn pair(address: &str, code: &str) -> io::Result<Config> {
+/// Pairs with the phone at [address] using the [code] and the phone key [fingerprint] it shows.
+pub fn pair(address: &str, code: &str, fingerprint: &str) -> io::Result<Config> {
     let addr = http::Address::parse(address)?;
     if code.len() != 6 || !code.bytes().all(|c| c.is_ascii_digit()) {
         return Err(invalid("Pairing code must be six digits"));
     }
+    let expected = signing::normalize_fingerprint(fingerprint).ok_or_else(|| {
+        invalid("Enter the phone key shown with the code: 16 letters and digits, like 7K2Q-9XMB-4TRV-0HCE")
+    })?;
     let name = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()
@@ -597,12 +644,25 @@ pub fn pair(address: &str, code: &str) -> io::Result<Config> {
             .map(str::to_owned)
             .ok_or_else(|| invalid(format!("pair response missing {key}")))
     };
+    let phone_key = reply["publicKey"].as_str().ok_or_else(|| {
+        invalid("Update Homedroid on the phone: this version of Homedroid Desktop needs a phone that signs its actions")
+    })?;
+    signing::key(phone_key)?;
+    let got = signing::fingerprint(&signing::unhex(phone_key).unwrap_or_default());
+    if got != expected {
+        // The pairing went through, so the phone now lists this computer: say to remove it.
+        return Err(invalid(format!(
+            "The phone that answered has key {got}, not {expected}. Something on this network may be intercepting the connection. \
+             Nothing was saved here; remove this computer on the phone and pair on a network you trust."
+        )));
+    }
     let c = Config {
         address: addr.authority,
         token: field("token")?,
         computer_id: field("computerId")?,
         phone: field("phone")?,
         phone_id: field("phoneId")?,
+        phone_key: phone_key.to_owned(),
         ..Config::default()
     };
     c.validate()?;

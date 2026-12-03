@@ -71,7 +71,7 @@ test('macropads: key capture, validation, moving and resizing', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(H.mpCombo({ctrlKey: true, shiftKey: true, code: 'KeyM', key: 'M'}))), ['ctrl', 'shift', 'm']);
   assert.deepEqual(JSON.parse(JSON.stringify(H.mpCombo({metaKey: true, key: 'Meta', code: 'MetaLeft'}))), ['meta']); assert.deepEqual(JSON.parse(JSON.stringify(H.mpCombo({key: 'F5', code: 'F5'}))), ['f5']);
   assert.equal(H.mpEventKey({key: 'ArrowUp'}), 'up'); assert.equal(H.mpEventKey({key: ' '}), 'space'); assert.equal(H.mpEventKey({key: 'Dead'}), '');
-  assert.equal(H.pairCommand('phone:8800', '123456'), 'homedroid-desktop pair phone:8800 123456'); assert.equal(H.fmtCode('123456'), '123 456');
+  assert.equal(H.pairCommand('phone:8800', '123456', '7K2Q-9XMB-4TRV-0HCE'), 'homedroid-desktop pair phone:8800 123456 7K2Q-9XMB-4TRV-0HCE'); assert.equal(H.fmtCode('123456'), '123 456');
   const deck = JSON.parse(JSON.stringify(require('./dashboard-mock/extras.cjs').starterDeck()));
   assert.deepEqual(JSON.parse(JSON.stringify(H.macroProblems(deck))), []);
   const bad = JSON.parse(JSON.stringify(deck)); bad.profiles[0].pages[0].buttons[0].action = {kind: 'hotkey', keys: ['ctrl', 'ctrl']}; bad.profiles[0].pages[0].buttons[1].col = bad.profiles[0].pages[0].buttons[0].col; bad.profiles[0].pages[0].buttons[1].row = 0;
@@ -166,7 +166,7 @@ test('mock: MacroPads deck, validation, press and pairing', async t => {
   const press = b => r('macropads/press', 'POST', {profile: 'p-default', page: 'pg-1', button: b});
   assert.equal((await press('b-1')).status, 200); assert.equal((await press('b-15')).status, 409); assert.equal((await press('zzz')).status, 409);
   const off = model; off.profiles[0].pages[0].buttons[1].computer = 'c-77aa01de'; await r('macropads', 'PUT', off); assert.match((await press('b-2')).data.error, /offline/);
-  const pair = (await r('desktop/pair', 'POST')).data; assert.match(pair.code, /^\d{6}$/); assert.ok(pair.expires > Date.now());
+  const pair = (await r('desktop/pair', 'POST')).data; assert.match(pair.code, /^\d{6}$/); assert.ok(pair.expires > Date.now()); assert.match(pair.key, /^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
   assert.equal((await r('desktop/computers/c-77aa01de', 'DELETE')).status, 200); assert.equal((await r('desktop/computers/c-77aa01de', 'DELETE')).status, 404); assert.equal((await r('desktop/computers')).data.length, 1);
 });
 

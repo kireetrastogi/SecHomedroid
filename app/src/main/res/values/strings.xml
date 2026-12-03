@@ -342,4 +342,7 @@
     <!-- The dashboard login sheet: the HTTPS root certificate to compare (HttpsGateway) -->
     <string name="home_https_fingerprint">HTTPS certificate fingerprint (SHA-256)</string>
     <string name="home_https_fingerprint_body">Before you trust the certificate downloaded from the dashboard (Settings → HTTPS), check its fingerprint matches this one.</string>
+    <!-- Pairing a computer (MacroPads): the phone's signing key the computer checks -->
+    <string name="desktop_pair_key">Phone key: %1$s</string>
+    <string name="desktop_pair_key_body">Homedroid Desktop asks for this key with the code. It checks the phone it reaches has this key, and from then on runs only actions this phone signed.</string>
 </resources>

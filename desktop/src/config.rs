@@ -13,6 +13,9 @@ pub struct Config {
     pub computer_id: String,
     pub phone: String,
     pub phone_id: String,
+    /// The phone's signing key (uncompressed P-256 point, hex), checked against the fingerprint
+    /// shown on the phone at pairing. Empty for pairings made before actions were signed.
+    pub phone_key: String,
     pub allow_commands: bool,
     /// With commands allowed: ask here before each one starts a process (default on).
     pub ask_before_commands: bool,
@@ -26,6 +29,7 @@ impl Default for Config {
             computer_id: String::new(),
             phone: String::new(),
             phone_id: String::new(),
+            phone_key: String::new(),
             allow_commands: false,
             ask_before_commands: true,
             camera_presets: Default::default(),
@@ -66,6 +70,9 @@ impl Config {
                 || self.address.is_empty())
         {
             return Err(invalid("invalid pairing credentials"));
+        }
+        if !self.phone_key.is_empty() && crate::signing::key(&self.phone_key).is_err() {
+            return Err(invalid("invalid phone key"));
         }
         if self.camera_presets.len() > 32 {
             return Err(invalid("at most 32 camera presets"));

@@ -46,10 +46,10 @@ a live preview and see the recent MacroPads actions.
 ## Pair
 
 On the phone open **Desktop** and tap **Pair a computer**; it shows a 6-digit code valid for five
-minutes. Then either use the page above or:
+minutes and the **phone key** (like `7K2Q-9XMB-4TRV-0HCE`). Then either use the page above or:
 
 ```sh
-homedroid-desktop pair 192.168.1.20 123456      # port 8800 is the default
+homedroid-desktop pair 192.168.1.20 123456 7K2Q-9XMB-4TRV-0HCE   # port 8800 is the default
 homedroid-desktop run                           # MacroPads
 homedroid-desktop webcam --camera back --size 1280x720 --fps 30 --quality 80 [--mirror]
 homedroid-desktop status                        # connection, fps, latency, virtual camera
@@ -143,7 +143,11 @@ Start the webcam, then add a **Media Source** (untick *Local File*) or **Browser
   the Host header is checked.
 - The phone token is stored 0600, and only a SHA-256 hash is kept on the phone.
 - Traffic to the phone is plain HTTP, like the dashboard. Pair and run on a trusted network or
-  over Tailscale.
+  over Tailscale. MacroPads actions are signed by the phone: pairing checks the phone's key
+  against the one shown on the phone and keeps it, and from then on only actions that key
+  signed, for this computer and this connection, are run (see `docs/desktop-protocol.md`).
+  Someone on the network can still see the traffic and the webcam stream, but can't send
+  actions. A pairing made before actions were signed must pair again.
 - `command` and `launch` actions, and `open` of anything other than an `http(s)` web link, are
   refused unless **Allow commands** is enabled locally; the phone cannot change that. With it
   on, each one still asks on this computer first (**Ask on this computer before each one**, on
@@ -173,8 +177,9 @@ Windows: `cargo build --release --workspace` (MSVC) produces `homedroid-desktop.
 validation). `tests/mock_phone.py` is a fake phone for manual end-to-end runs:
 
 ```sh
-python3 tests/mock_phone.py &                         # pairing code 123456 on 127.0.0.1:18800
-homedroid-desktop pair 127.0.0.1:18800 123456
+python3 tests/mock_phone.py &                         # prints its code and key, on 127.0.0.1:18800
+homedroid-desktop pair 127.0.0.1:18800 123456 2K76-Z81V-6CRY-GTZK
+homedroid-desktop run --dry-run                       # its last two actions are forged and replayed: refused
 homedroid-desktop webcam --no-browser --dry-run
 ```
 
