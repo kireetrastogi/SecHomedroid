@@ -18,7 +18,8 @@ object with `updated`), and `GET/POST /api/tokens` plus `DELETE /api/tokens/<id>
 phone; `hdt_` tokens work as `Authorization: Bearer`, read tokens only for GET and never the terminal). The mock also still takes
 `Authorization: Bearer <password>` so its tests can log in; the phone no longer does.
 `/api/notify` (inbox, `read`, `clear`, `settings`, `test`) serves sample entries from `fixtures.cjs`; its event types must match
-`NotifyCore.CATALOG` (a test checks).
+`NotifyCore.CATALOG` (a test checks). `/api/https`, `/ca.crt` and `/ca.pem` serve a fixed sample root certificate (not a working CA); the
+mock is plain HTTP only, so "HTTPS only" is refused there as it is on the phone from an HTTP page.
 
 `visual-check.cjs` is optional browser QA (needs a Playwright module and Chrome). `node --test tests/` covers the server shapes.
 

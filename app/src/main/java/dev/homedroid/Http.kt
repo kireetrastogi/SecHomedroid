@@ -38,6 +38,8 @@ class Request(
     val trustForwarded: Boolean = false,
     /** The request target as sent (path and query, not decoded), for proxies that pass it on. */
     val target: String = path,
+    /** Arrived over TLS (the cluster port, or the dashboard's HTTPS port). */
+    val secure: Boolean = false,
 ) {
     /** The client headers that name an address, as this listener may use them. */
     val addressHeaders: Map<String, String> get() = if (trustForwarded) headers else emptyMap()
@@ -142,6 +144,8 @@ class Http(
     private val bindAddress: java.net.InetAddress? = null,
     /** See [Request.trustForwarded]; only for the port the Cloudflare tunnel targets. */
     private val trustForwarded: Boolean = false,
+    /** Server socket settings with [tls]: the cluster's, which require a client certificate, unless given. */
+    private val configureTls: (javax.net.ssl.SSLServerSocket) -> Unit = ClusterTls::configureServer,
     private val handler: (Request) -> Response,
 ) {
     private val pool = ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32))
@@ -155,7 +159,7 @@ class Http(
     fun start() {
         val server = (tls?.serverSocketFactory?.createServerSocket() ?: ServerSocket()).apply {
             reuseAddress = true
-            (this as? javax.net.ssl.SSLServerSocket)?.let(ClusterTls::configureServer)
+            (this as? javax.net.ssl.SSLServerSocket)?.let(configureTls)
             bind(InetSocketAddress(bindAddress, port))
         }
         socket = server
@@ -264,7 +268,7 @@ class Http(
         val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
             decode(it.substringBefore('=')) to decode(it.substringAfter('=', ""))
         }
-        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target)
+        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target, secure = tls != null)
     }
 
     private fun readLine(input: InputStream, deadline: Long): String? {

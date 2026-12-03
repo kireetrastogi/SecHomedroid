@@ -495,6 +495,16 @@ SSH key. Authentication attempts are rate-limited; changing the password revokes
 Scripts don't use the password: they use API tokens from **Settings → API tokens** (read-only
 or admin, optionally expiring, revocable one by one).
 
+The dashboard also answers over **HTTPS on port 8843**, with a certificate authority of the
+phone's own. Install it once on each device from **Settings → Secure connection (HTTPS)** (steps
+for Windows, macOS, iPhone, Android, Linux and Firefox are there), after checking its fingerprint
+against the one the phone app shows under **Dashboard login**. It is name-constrained to your
+own network (private and Tailscale IP ranges, `localhost`, `.local`, `.home.arpa`, `.lan`), so
+it can't vouch for any other website, and its root key is discarded once it has signed the one
+intermediate that issues the phone's certificate. That certificate is renewed when the phone's
+address changes. **HTTPS only** then sends browsers on the network from 8800 to 8843; the
+Cloudflare tunnel, Tailscale, the desktop app, deploy hooks and MCP clients are left as they are.
+
 The admin pages of Syncthing (8384), AdGuard Home (3000) and the mail server (8825) listen only
 on the phone itself, behind Homedroid's login: a browser logged in to the dashboard goes straight
 through, anyone else is asked for the dashboard password first. Mail apps' JMAP and auto-setup

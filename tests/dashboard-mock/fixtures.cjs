@@ -585,11 +585,16 @@ function notifyFixture(t) {
   };
 }
 
+// The phone's HTTPS root (HttpsGateway): a fixed sample certificate, made once with openssl; not a working CA.
+const HTTPS_DER = 'MIIBrDCCAVOgAwIBAgIUS+zYLdFLbfyg/ZGshQKA2jwtOjkwCgYIKoZIzj0EAwIwLDEqMCgGA1UEAwwhSG9tZWRyb2lkIENBIC0gUGl4ZWwgOCBQcm8gKG1vY2spMB4XDTI2MTIwMzAwMjExMVoXDTM2MTEzMDAwMjExMVowLDEqMCgGA1UEAwwhSG9tZWRyb2lkIENBIC0gUGl4ZWwgOCBQcm8gKG1vY2spMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEcJFz1aT5LspzEQ1KgzQOTooIJoa/tvAWEjM9ylJrudDQ2xkqQUYD3KSvOlfY9eTu6DGjfa1SIhDEdZzl7igcbqNTMFEwHQYDVR0OBBYEFNYi4WBYfWYQXUjL1o1h/Fa9MXXnMB8GA1UdIwQYMBaAFNYi4WBYfWYQXUjL1o1h/Fa9MXXnMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAwRAIgYmDae4jitr6HJ1EUgaUvLb/k3ycN4VwNwzLkiiPpv3UCIG3535A298/ziwvCAuPluLMExS+Hhv8A5AWuer9emxnG';
+const HTTPS = {der: HTTPS_DER, pem: '-----BEGIN CERTIFICATE-----\n' + HTTPS_DER.match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----\n',
+  root: {name: 'Homedroid CA - Pixel 8 Pro (mock)', fingerprint: '07:C1:5B:0E:CA:F6:58:C8:3F:1B:BA:97:2D:B9:3E:D7:7F:52:3D:A4:C8:12:8C:12:13:8D:6A:7D:99:2A:6B:C4', notAfter: Date.parse('2036-12-01T00:00:00Z')}};
+
 module.exports = {
   MACRO_ASSET_IDS, macroAssets, macroLooks,
   ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
   createPhone, createCluster, startJob, installLines, bump, walk, treeSize,
   status, services, serviceList, daemon, modules, job, deploys, deployJson, settings, logs, tailscaleJson,
   aiJson, aiModels, aiAlias, routinesJson, nextRun, wolJson, networkJson, cameraJson, cameraState, updateJson,
-  frame, pcm, wav, crc32, serviceNames, NOTIFY_TYPES, notifyFixture,
+  frame, pcm, wav, crc32, serviceNames, NOTIFY_TYPES, notifyFixture, HTTPS,
 };

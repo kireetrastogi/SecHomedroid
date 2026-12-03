@@ -198,6 +198,11 @@ class Config(ctx: Context) {
 
     val dashboardPort: Int get() = 8800
 
+    /** Send browsers on the network to the dashboard's HTTPS port ([HttpsGateway.PORT]). */
+    var httpsOnly: Boolean
+        get() = prefs.getBoolean("https_only", false)
+        set(v) { prefs.edit().putBoolean("https_only", v).apply() }
+
     /** Loopback-only copy of the dashboard that Tailscale Serve/Funnel proxy to (see [Dashboard]). */
     val tailnetDashboardPort: Int get() = 8802
 
