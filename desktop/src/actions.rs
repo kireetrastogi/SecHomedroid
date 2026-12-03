@@ -482,7 +482,11 @@ mod doc_tests {
 
     #[test]
     fn open_without_permission_is_web_links_only() {
-        for ok in ["https://example.com", "HTTP://example.com/a?b=c", "https://[::1]:8800/"] {
+        for ok in [
+            "https://example.com",
+            "HTTP://example.com/a?b=c",
+            "https://[::1]:8800/",
+        ] {
             let a = Action::Open { target: ok.into() };
             assert!(a.validate(false).is_ok(), "{ok}");
         }
@@ -500,7 +504,9 @@ mod doc_tests {
             let a = Action::Open { target: bad.into() };
             assert!(a.validate(false).is_err(), "{bad}");
         }
-        let local = Action::Open { target: "C:\\notes.txt".into() };
+        let local = Action::Open {
+            target: "C:\\notes.txt".into(),
+        };
         assert!(local.validate(true).is_ok());
     }
 }
