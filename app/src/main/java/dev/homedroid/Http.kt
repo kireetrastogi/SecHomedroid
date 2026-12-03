@@ -18,6 +18,13 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 
+/**
+ * 127.0.0.1. Not InetAddress.getLoopbackAddress(), which is ::1 on Android: the apps Homedroid
+ * runs (and Tailscale Serve, and Prowlarr's FlareSolverr setting) listen on or connect to IPv4
+ * loopback only, so a listener or a connection on ::1 never meets them.
+ */
+val LOOPBACK_V4: java.net.InetAddress = java.net.InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
+
 class Request(
     val method: String,
     val path: String,
@@ -144,6 +151,11 @@ class Http(
     private val bindAddress: java.net.InetAddress? = null,
     /** See [Request.trustForwarded]; only for the port the Cloudflare tunnel targets. */
     private val trustForwarded: Boolean = false,
+    /**
+     * Also answer TLS on this plain port (see [serve]): for apps' login gates, so a link with
+     * https:// works and the dashboard's HTTPS session reaches them. Ignored with [tls].
+     */
+    private val sniffTls: javax.net.ssl.SSLContext? = null,
     /** Server socket settings with [tls]: the cluster's, which require a client certificate, unless given. */
     private val configureTls: (javax.net.ssl.SSLServerSocket) -> Unit = ClusterTls::configureServer,
     private val handler: (Request) -> Response,
@@ -189,16 +201,32 @@ class Http(
         clients.clear()
     }
 
-    private fun serve(client: Socket) = client.use {
-        client.soTimeout = 8_000
-        val peer = (client as? javax.net.ssl.SSLSocket)?.let {
-            try { it.startHandshake() } catch (_: IOException) { return@use }
+    private fun serve(accepted: Socket) = accepted.use {
+        accepted.soTimeout = 8_000
+        val tlsOptional = sniffTls ?: return@use serveOn(accepted, accepted.getInputStream(), secure = accepted is javax.net.ssl.SSLSocket)
+        // This port also speaks TLS: a TLS handshake always starts with byte 0x16 (a handshake
+        // record), and no HTTP request does. The TLS layer (EngineTlsSocket) is given that byte back.
+        val raw = accepted.getInputStream()
+        val first = try { raw.read() } catch (_: IOException) { -1 }
+        if (first < 0) return@use
+        if (first != 0x16) return@use serveOn(accepted, java.io.SequenceInputStream(java.io.ByteArrayInputStream(byteArrayOf(first.toByte())), raw), secure = false)
+        val tls = EngineTlsSocket(accepted, byteArrayOf(0x16), tlsOptional)
+        try {
+            tls.handshake()
+            serveOn(tls, tls.getInputStream(), secure = true)
+        } catch (_: Exception) {
+        } finally { tls.close() }
+    }
+
+    private fun serveOn(client: Socket, rawInput: InputStream, secure: Boolean) {
+        val peer = if (tls == null) null else (client as? javax.net.ssl.SSLSocket)?.let {
+            try { it.startHandshake() } catch (_: IOException) { return }
             ClusterTls.clientFingerprint(it)
         }
-        val input = BufferedInputStream(client.getInputStream())
+        val input = BufferedInputStream(rawInput)
         val response = try {
-            val request = read(input, client.inetAddress.hostAddress.orEmpty(), peer)
-                ?: return@use
+            val request = read(input, client.inetAddress.hostAddress.orEmpty(), peer, secure = secure)
+                ?: return
             client.soTimeout = 30_000
             try {
                 handler(request)
@@ -238,7 +266,7 @@ class Http(
         }
     }
 
-    internal fun read(input: InputStream, remote: String, peer: String? = null): Request? {
+    internal fun read(input: InputStream, remote: String, peer: String? = null, secure: Boolean = tls != null): Request? {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
         val requestLine = readLine(input, deadline) ?: return null
         val parts = requestLine.split(' ')
@@ -268,7 +296,7 @@ class Http(
         val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
             decode(it.substringBefore('=')) to decode(it.substringAfter('=', ""))
         }
-        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target, secure = tls != null)
+        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target, secure = secure)
     }
 
     private fun readLine(input: InputStream, deadline: Long): String? {

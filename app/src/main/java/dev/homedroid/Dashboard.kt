@@ -29,7 +29,7 @@ class Dashboard(private val ctx: Context) {
     // Tailscale Serve/Funnel proxy here instead: loopback only, and forwarded addresses are
     // not believed, since Tailscale passes the visitor's own headers through.
     private val tailnetHttp = Http(
-        cfg.tailnetDashboardPort, threads = 16, bindAddress = java.net.InetAddress.getLoopbackAddress(), handler = ::handle,
+        cfg.tailnetDashboardPort, threads = 16, bindAddress = LOOPBACK_V4, handler = ::handle,
     )
     // HTTPS with this phone's own certificate authority (see HttpsGateway); null if it couldn't start.
     private val https = runCatching { HttpsGateway(ctx, paths) }.onFailure { Jobs.line("HTTPS: ${it.message}") }.getOrNull()
@@ -101,7 +101,7 @@ class Dashboard(private val ctx: Context) {
             if (want && have == null) {
                 val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, COOKIE,
                     session = { r -> synchronized(auth) { auth.session(r.cookie(COOKIE)) } },
-                    login = ::gateLogin, allowed = firewall::allows)
+                    login = ::gateLogin, allowed = firewall::allows, tls = https?.ssl)
                 try {
                     gate.start()
                     gates[app.id] = gate
@@ -540,6 +540,8 @@ class Dashboard(private val ctx: Context) {
                 .put("name", a.name)
                 .put("description", a.description)
                 .put("port", a.port)
+                // Its port also answers https:// (behind a login gate with the dashboard's certificate).
+                .put("https", a.gate != null && https != null)
                 .put("openable", a.openable)
                 .put("size", a.size)
                 .put("kind", "app")
