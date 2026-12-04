@@ -8,7 +8,7 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(15, catalog.size)
+        assertEquals(16, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
@@ -27,6 +27,8 @@ class AppsTest {
         assertEquals("stamp", z2m.update.kind)
         assertEquals("2.14.4", z2m.update.target)
         assertTrue("talks to the Mosquitto app", z2m.install.contains("mqtt://127.0.0.1:${mosquitto.port}"))
+        assertTrue("Matter finds devices over mDNS", byId.getValue("matter-server").multicast)
+        assertEquals("only the apps that need it", setOf("matter-server"), catalog.filter { it.multicast }.map { it.id }.toSet())
 
         val syncthing = byId.getValue("syncthing")
         assertEquals("apk", syncthing.update.kind)

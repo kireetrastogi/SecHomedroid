@@ -84,7 +84,7 @@ class Dashboard(private val ctx: Context) {
         runCatching { mail.refreshPlan() }.onFailure { Jobs.line("Mail: could not update its settings: ${it.message}") }
         syncGates()
         // Apps are installed and removed while the dashboard runs; their gates follow.
-        gateTimer.scheduleWithFixedDelay({ runCatching { syncGates() } }, 5, 5, java.util.concurrent.TimeUnit.SECONDS)
+        gateTimer.scheduleWithFixedDelay({ runCatching { syncGates(); syncMulticast() } }, 5, 5, java.util.concurrent.TimeUnit.SECONDS)
         // A new server certificate when the phone's address changes.
         gateTimer.scheduleWithFixedDelay({ runCatching { https?.refresh() } }, 60, 60, java.util.concurrent.TimeUnit.SECONDS)
     }
@@ -120,6 +120,18 @@ class Dashboard(private val ctx: Context) {
         }
     }
 
+    private val multicastLock = runCatching {
+        ctx.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+            .createMulticastLock("homedroid:apps").apply { setReferenceCounted(false) }
+    }.getOrNull()
+
+    /** Multicast on Wi-Fi while an installed app needs it (see AppDef.multicast); off again when none does. */
+    private fun syncMulticast() {
+        val lock = multicastLock ?: return
+        val want = apps.catalog.any { it.multicast && apps.isInstalled(it) }
+        if (want && !lock.isHeld) lock.acquire() else if (!want && lock.isHeld) lock.release()
+    }
+
     /** A gate's login form: the dashboard password, with the dashboard's lockout; a new session's cookie. */
     private fun gateLogin(r: Request, password: String): Result<String> = synchronized(auth) {
         val result = auth.password(r.client) { passwordMatches(password) }
@@ -135,6 +147,7 @@ class Dashboard(private val ctx: Context) {
     fun stop() {
         if (phoneInstance === this) phoneInstance = null
         gateTimer.shutdownNow()
+        multicastLock?.let { if (it.isHeld) it.release() }
         synchronized(this) { gates.values.forEach { it.stop() }; gates.clear() }
         routines.stop()
         repeater.suspend()

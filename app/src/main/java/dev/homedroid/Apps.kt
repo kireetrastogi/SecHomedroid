@@ -73,6 +73,8 @@ class AppDef(
     val update: UpdateSpec = UpdateSpec(if (images.isNotEmpty()) "oci" else "manual"),
     /** Whether the app can be opened directly via http://<host>:<port>. */
     val openable: Boolean = true,
+    /** Needs multicast on Wi-Fi (mDNS discovery, as Matter does): Android drops it unless an app holds a multicast lock. */
+    val multicast: Boolean = false,
     /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
     val gate: GateSpec? = null,
     /** Connection credentials for services without their own web UI. */
@@ -169,6 +171,7 @@ class Apps(ctx: Context, private val paths: Paths) {
                     arches = o.optJSONArray("arches")?.strings().orEmpty(),
                     update = updateSpec(o.optJSONObject("update"), images),
                     openable = o.optBoolean("openable", true),
+                    multicast = o.optBoolean("multicast", false),
                     gate = o.optJSONObject("gate")?.let { g ->
                         val internal = g.getInt("internalPort")
                         require(internal in 1024..65535 && internal != o.getInt("port")) { "${o.getString("id")}: gate.internalPort must be another port above 1023" }

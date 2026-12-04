@@ -148,6 +148,8 @@ use a trusted network or an encrypted tunnel.
 | Local AI | llama.cpp, chat, routines, OpenAI-compatible API at `/v1` | 8090 |
 | AdGuard Home | DNS filtering, blocklists and query logs | UI 3000, DNS 1053 |
 | Eclipse Mosquitto | Password-protected MQTT broker for Home Assistant and other smart home devices | 18830 |
+| Zigbee2MQTT | Zigbee devices over MQTT, with a USB stick on the phone through the USB serial bridge | 8099 |
+| Matter Server | matter.js server for Home Assistant's Matter integration | 8580 (API 5580 on loopback) |
 | Network tools | Discovery, ping, traceroute, DNS, nmap, HTTP checks, whois, speed tests | 8800 |
 | Wake on LAN | Magic packets for saved computers | 8800 |
 | Cluster | Paired phones, service management and file/app moves over mutual TLS | 8801 |
@@ -192,6 +194,8 @@ each module card, and the phone app on each app.
 | Immich | 0.8–1.5 GB | high | Thumbnails and video conversion after uploads use every core, then it settles. Face and object recognition stay off. |
 | AdGuard Home | 40–100 MB | low | Bigger blocklists use more memory. |
 | Eclipse Mosquitto | 5–15 MB (estimate) | low | Depends on connected devices and queued messages. |
+| Zigbee2MQTT | 100–250 MB | low | Grows with the number of paired devices; the first install builds it on the phone. |
+| Matter Server | 100–200 MB | low | Grows with the number of Matter devices; the first install builds it on the phone. |
 | Mail (Stalwart) | 80–200 MB | low | Spam checks add a little for each message. |
 | Syncthing | 40–150 MB | medium | Grows with the number of files it keeps in sync. Scanning and hashing new or changed files keeps a core busy for a while. |
 | Vaultwarden | 30–90 MB | low | About 32 MB idle; rises briefly during Argon2 logins or vault sync. |
@@ -352,8 +356,14 @@ MediaCodec encoder where supported. Decoding, scaling, subtitle burn-in and HDR 
 still use software. Check your phone with your actual videos before promising it movie night.
 
 Immich backs up photos and videos, with machine learning (faces and smart search) disabled.
-Home Assistant supports network and cloud integrations; the Linux app cannot access USB
-Zigbee/Z-Wave radios or Bluetooth. IPCam offers live view, captures and motion-triggered clips.
+Home Assistant supports network and cloud integrations; it cannot use the phone's Bluetooth.
+A USB Zigbee stick with a Silicon Labs CP210x chip (such as the Sonoff ZBDongle-P), plugged in
+through a USB-C hub, is offered to apps as `tcp://127.0.0.1:20108`: phone kernels have no driver
+for it, so Homedroid drives it through Android's USB API. Android asks once whether Homedroid may
+use it. **Zigbee2MQTT** uses it there and publishes devices to Mosquitto; it never creates a new
+Zigbee network by itself, so a stick moved from another Zigbee2MQTT keeps its network. Copy that
+installation's data folder in first. **Matter Server** runs the matter.js server Home Assistant's
+Matter add-on uses; add the Matter integration with `ws://127.0.0.1:5580/ws`. IPCam offers live view, captures and motion-triggered clips.
 Camera/microphone access must be enabled from the phone, including again after a reboot.
 
 Install **Eclipse Mosquitto** from Modules for smart home messaging. Open **Connection details**

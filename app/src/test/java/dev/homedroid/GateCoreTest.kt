@@ -87,7 +87,7 @@ class GateCoreTest {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val apps = Apps.parse(file.readText())
         val gated = apps.filter { it.gate != null }.associateBy { it.id }
-        assertEquals(setOf("syncthing", "adguard", "stalwart", "homeassistant", "zigbee2mqtt"), gated.keys)
+        assertEquals(setOf("syncthing", "adguard", "stalwart", "homeassistant", "zigbee2mqtt", "matter-server"), gated.keys)
         val internal = gated.values.map { it.gate!!.internalPort }
         assertEquals("internal ports are unique and not another app's", internal.size, internal.toSet().size)
         assertTrue(internal.none { p -> apps.any { it.port == p } })
@@ -113,6 +113,9 @@ class GateCoreTest {
         val z2m = gated.getValue("zigbee2mqtt")
         assertTrue(z2m.install.contains("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST=127.0.0.1 ZIGBEE2MQTT_CONFIG_FRONTEND_PORT=${z2m.gate!!.internalPort}"))
         assertTrue("its stick through the USB bridge", z2m.install.contains("port: tcp://127.0.0.1:${SerialBridge.PORT}"))
+        // The Matter Server's API has no login of its own: loopback only, with the gate in front of its dashboard.
+        val ms = gated.getValue("matter-server")
+        assertTrue(ms.install.contains("--port ${ms.gate!!.internalPort} --listen-address 127.0.0.1 "))
         for (a in gated.values) assertFalse("${a.id} doesn't listen on every address", Regex("0\\.0\\.0\\.0:${a.port}\\b").containsMatchIn(a.install + a.run))
     }
 }
