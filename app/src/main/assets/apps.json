@@ -314,6 +314,30 @@
     "update": { "kind": "apk", "packages": ["mosquitto", "mosquitto-clients"] }
   },
   {
+    "id": "zigbee2mqtt",
+    "name": "Zigbee2MQTT",
+    "description": "Zigbee devices without their vendors' hubs: pairs lights, sensors and switches through a Zigbee USB stick and publishes them over MQTT for Home Assistant. Install Eclipse Mosquitto first. A stick plugged into the phone (through a USB-C hub) is reached at tcp://127.0.0.1:20108.",
+    "port": 8099,
+    "gate": {
+      "internalPort": 18099,
+      "open": []
+    },
+    "size": "≈ 330 MB",
+    "install": "# Zigbee2MQTT from its source release, pinned and checked against its SHA-256, with every\n# dependency locked by its pnpm-lock.yaml (Alpine 3.24 only has 2.11). A USB stick on the phone is\n# reached through Homedroid's USB bridge at tcp://127.0.0.1:20108 (phone kernels have no cp210x driver).\nVER=2.14.4\nSUM=4656624bd0d19a62eab785d91d0cb70e9bf2fe7b731ab78104d847aee97f39cd\nPNPM=11.26.0\napk add --no-cache nodejs npm\nif [ \"$(cat /opt/zigbee2mqtt/.homedroid-version 2>/dev/null)\" != \"$VER\" ]; then\n  # serialport's native module is built if no prebuilt one fits this CPU and libc.\n  apk add --no-cache --virtual .zigbee2mqtt-build build-base python3 linux-headers\n  rm -rf /tmp/z2m-dl /opt/zigbee2mqtt.new\n  mkdir -p /tmp/z2m-dl\n  cd /tmp/z2m-dl\n  wget -q -O z2m.tar.gz \"https://github.com/Koenkk/zigbee2mqtt/archive/refs/tags/$VER.tar.gz\" || { echo \"Download failed\"; exit 1; }\n  echo \"$SUM  z2m.tar.gz\" | sha256sum -c - >/dev/null || { echo \"Checksum mismatch for Zigbee2MQTT $VER\"; exit 1; }\n  tar xzf z2m.tar.gz\n  mv \"zigbee2mqtt-$VER\" /opt/zigbee2mqtt.new\n  npm install -g --no-fund --no-audit \"pnpm@$PNPM\" >/dev/null || { echo \"pnpm install failed\"; exit 1; }\n  cd /opt/zigbee2mqtt.new\n  # proot fakes hard links: copy packages out of pnpm's store instead.\n  export CI=1\n  pnpm install --frozen-lockfile --package-import-method=copy --store-dir /tmp/z2m-dl/store || { echo \"Installing dependencies failed\"; exit 1; }\n  pnpm run build || { echo \"Build failed\"; exit 1; }\n  cd /\n  rm -rf /opt/zigbee2mqtt\n  mv /opt/zigbee2mqtt.new /opt/zigbee2mqtt\n  npm uninstall -g pnpm >/dev/null 2>&1\n  apk del --no-cache .zigbee2mqtt-build >/dev/null 2>&1\n  rm -rf /tmp/z2m-dl /root/.cache/pnpm /root/.local/share/pnpm\n  printf '%s' \"$VER\" > /opt/zigbee2mqtt/.homedroid-version\nfi\nmkdir -p /var/lib/zigbee2mqtt\ncat > /usr/local/bin/homedroid-zigbee2mqtt <<'SH'\n#!/bin/sh\n# Homedroid's launcher for Zigbee2MQTT. Written by its install script; edits are overwritten.\nD=/var/lib/zigbee2mqtt\nexport ZIGBEE2MQTT_DATA=$D\n# The web UI only on loopback: Homedroid's login gate on port 8099 is in front of it.\nexport ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED=true ZIGBEE2MQTT_CONFIG_FRONTEND_HOST=127.0.0.1 ZIGBEE2MQTT_CONFIG_FRONTEND_PORT=18099\nexport Z2M_ONBOARD_NO_SERVER=1\nif [ ! -s \"$D/configuration.yaml\" ]; then\n  # Never a new network on its own: a stick moved from another Zigbee2MQTT still holds that network,\n  # and starting with new keys would replace it. The template is for a new network on purpose.\n  umask 077\n  pw=$(cat /var/lib/homedroid-mosquitto/default-password 2>/dev/null)\n  {\n    echo \"version: 4\"\n    echo \"homeassistant:\"\n    echo \"  enabled: true\"\n    echo \"mqtt:\"\n    echo \"  base_topic: zigbee2mqtt\"\n    echo \"  server: mqtt://127.0.0.1:18830\"\n    if [ -n \"$pw\" ]; then echo \"  user: homedroid\"; echo \"  password: '$pw'\"; fi\n    echo \"serial:\"\n    echo \"  port: tcp://127.0.0.1:20108\"\n    echo \"  adapter: zstack\"\n    echo \"  baudrate: 115200\"\n    echo \"  rtscts: false\"\n    echo \"advanced:\"\n    echo \"  log_output: [console]\"\n    echo \"  network_key: GENERATE\"\n    echo \"  pan_id: GENERATE\"\n    echo \"  ext_pan_id: GENERATE\"\n  } > \"$D/configuration.yaml.example\"\n  [ -n \"$pw\" ] || echo \"Install the Eclipse Mosquitto app first, or set mqtt: in the configuration\"\n  echo \"Zigbee2MQTT has no configuration yet. To move an existing one here, copy its data folder\"\n  echo \"(configuration.yaml, database.db, coordinator_backup.json) into $D. For a new network,\"\n  echo \"rename $D/configuration.yaml.example to configuration.yaml. Waiting for it…\"\n  while [ ! -s \"$D/configuration.yaml\" ]; do sleep 5; done\nfi\ncd /opt/zigbee2mqtt\nexec node index.js\nSH\nchmod +x /usr/local/bin/homedroid-zigbee2mqtt",
+    "uninstall": "rm -rf /opt/zigbee2mqtt /opt/zigbee2mqtt.new /usr/local/bin/homedroid-zigbee2mqtt",
+    "data": [
+      "/var/lib/zigbee2mqtt"
+    ],
+    "run": [
+      "/usr/local/bin/homedroid-zigbee2mqtt"
+    ],
+    "update": {
+      "kind": "stamp",
+      "file": "/opt/zigbee2mqtt/.homedroid-version",
+      "target": "2.14.4"
+    }
+  },
+  {
     "id": "immich",
     "name": "Immich",
     "description": "Photo and video backup with the Immich phone apps. Face and object recognition are off: too heavy for phones.",

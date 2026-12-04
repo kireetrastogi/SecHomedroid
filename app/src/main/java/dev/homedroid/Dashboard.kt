@@ -39,6 +39,7 @@ class Dashboard(private val ctx: Context) {
     private val cluster = Cluster(ctx) { r, peer -> route(r, peer) }
     private val network = NetworkTools(ctx, paths)
     private val ai = Ai(ctx)
+    private val usbSerial = UsbBridge(ctx)
     private val solver = Solver(ctx, cfg)
     private val wol = WakeOnLan(ctx, cfg)
     private val mail = Mail(cfg, apps, alpine)
@@ -68,6 +69,7 @@ class Dashboard(private val ctx: Context) {
         phoneInstance = this
         notifier.start()
         ai.start()
+        usbSerial.start()
         solver.start()
         routines.start()
         domains.start()
@@ -139,6 +141,7 @@ class Dashboard(private val ctx: Context) {
         ddns.stop()
         notifier.stop()
         ai.stop()
+        usbSerial.stop()
         solver.stop()
         network.stop()
         databases.close()

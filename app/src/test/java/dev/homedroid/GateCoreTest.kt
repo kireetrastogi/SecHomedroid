@@ -76,7 +76,7 @@ class GateCoreTest {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val apps = Apps.parse(file.readText())
         val gated = apps.filter { it.gate != null }.associateBy { it.id }
-        assertEquals(setOf("syncthing", "adguard", "stalwart", "homeassistant"), gated.keys)
+        assertEquals(setOf("syncthing", "adguard", "stalwart", "homeassistant", "zigbee2mqtt"), gated.keys)
         val internal = gated.values.map { it.gate!!.internalPort }
         assertEquals("internal ports are unique and not another app's", internal.size, internal.toSet().size)
         assertTrue(internal.none { p -> apps.any { it.port == p } })
@@ -95,6 +95,10 @@ class GateCoreTest {
         assertTrue(haRun.contains("\"server_host\": [\"127.0.0.1\"], \"server_port\": ${ha.gate!!.internalPort}"))
         assertTrue(haRun.contains("server_host: 127.0.0.1\\n  server_port: ${ha.gate!!.internalPort}"))
         assertFalse("the companion app's paths, not setup", ha.gate!!.open.any { it == "/" || it == "/api/" || "onboarding" in it })
+        // Zigbee2MQTT's launcher sets its web UI (settings can't move it off loopback).
+        val z2m = gated.getValue("zigbee2mqtt")
+        assertTrue(z2m.install.contains("ZIGBEE2MQTT_CONFIG_FRONTEND_HOST=127.0.0.1 ZIGBEE2MQTT_CONFIG_FRONTEND_PORT=${z2m.gate!!.internalPort}"))
+        assertTrue("its stick through the USB bridge", z2m.install.contains("port: tcp://127.0.0.1:${SerialBridge.PORT}"))
         for (a in gated.values) assertFalse("${a.id} doesn't listen on every address", Regex("0\\.0\\.0\\.0:${a.port}\\b").containsMatchIn(a.install + a.run))
     }
 }

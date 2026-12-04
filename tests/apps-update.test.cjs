@@ -57,6 +57,17 @@ test('stamp apps match their single source of truth', () => {
         assert.equal(app.update.target, `${ver}/${cli}`, 'stalwart update.target must match VER/CLI_VER in install script');
         assert.ok(app.install.includes(app.update.file), 'stalwart install script must write update.file');
       }
+      if (app.id === 'zigbee2mqtt') {
+        assert.equal(app.update.target, /^VER=(\S+)/m.exec(app.install)?.[1], 'zigbee2mqtt update.target must match VER in install script');
+        assert.match(app.install, /^SUM=[0-9a-f]{64}$/m, 'zigbee2mqtt release must be pinned by SHA-256');
+        assert.match(app.install, /sha256sum -c/);
+        assert.match(app.install, /--frozen-lockfile/, 'every dependency comes from pnpm-lock.yaml');
+        // The stamp is written last, only after the build succeeded.
+        assert.ok(app.install.indexOf(`> ${app.update.file}`) > app.install.indexOf('pnpm run build'), 'zigbee2mqtt stamp must be written after the build');
+        // A moved stick keeps its network: Homedroid never writes a configuration that would replace it.
+        assert.doesNotMatch(app.install, /> "\$D\/configuration\.yaml(\.tmp)?"/, 'zigbee2mqtt must not create configuration.yaml itself');
+        assert.match(app.install, /while \[ ! -s "\$D\/configuration\.yaml" \]/);
+      }
     }
   }
 });

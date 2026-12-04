@@ -8,7 +8,7 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(14, catalog.size)
+        assertEquals(15, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
@@ -22,6 +22,11 @@ class AppsTest {
         assertEquals("apk", mosquitto.update.kind)
         assertEquals(listOf("mosquitto", "mosquitto-clients"), mosquitto.update.packages)
         assertEquals("homedroid", mosquitto.connection?.username)
+
+        val z2m = byId.getValue("zigbee2mqtt")
+        assertEquals("stamp", z2m.update.kind)
+        assertEquals("2.14.4", z2m.update.target)
+        assertTrue("talks to the Mosquitto app", z2m.install.contains("mqtt://127.0.0.1:${mosquitto.port}"))
 
         val syncthing = byId.getValue("syncthing")
         assertEquals("apk", syncthing.update.kind)
