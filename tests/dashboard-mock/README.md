@@ -21,9 +21,13 @@ phone; `hdt_` tokens work as `Authorization: Bearer`, read tokens only for GET a
 `NotifyCore.CATALOG` (a test checks). `/api/https`, `/ca.crt` and `/ca.pem` serve a fixed sample root certificate (not a working CA); the
 mock is plain HTTP only, so "HTTPS only" is refused there as it is on the phone from an HTTP page.
 
+Direct Share (`/share/`) uses `/api/direct-share/{create,join,signal,poll,leave}` with the same one-use invites, short room lifetime and SDP exchange as the phone. Browsers running the mock can establish their own WebRTC connection and exchange files directly.
+
 `visual-check.cjs` is optional browser QA (needs a Playwright module and Chrome). `node --test tests/` covers the server shapes.
 
 Console pages (`extras.cjs`): `/api/db` (files, schema, rows, query with 400/408/409 cases), `/api/docs`, `/api/domains` (+ verify, logs), `/api/ddns`, `/api/firewall` (409 on lock-out), `/api/mcp/*` (settings, token, audit, agent with approvals),
 deployment `settings`, `token`, `upload`, `pipeline` and `runs`, and `/api/macropads` plus `/api/desktop/*` (the deck is validated with the dashboard's own helper code). `shots.cjs console-` screenshots every one of these pages at desktop and mobile, dark and light.
 
 Mail and Wi-Fi repeater (`extras.cjs`): `/api/mail` follows the Stalwart module (install it through Modules, answer `/api/mail/setup`, it is "starting" for a few seconds, then ready) with `dns`, `check`, `clients`, `accounts` and `certificate`; `/api/repeater` has the switch, permission and settings. The dashboard's own helper code validates the setup. Mock-only: `POST /api/mail/_mock {phase}` and `POST /api/repeater/_mock {state, ...}` jump to a state (the screenshots use them). `shots.cjs console-mail,console-repeater` screenshots every phase.
+
+`GET /api/modules/mosquitto/connection` returns synthetic broker credentials after installation. Module and overview polling show whether connection details are available and omit the credentials.

@@ -335,4 +335,9 @@
     <string name="home_https_fingerprint_body">Antes de confiar no certificado baixado do painel (Configurações → HTTPS), confira se a impressão digital é igual a esta.</string>
     <string name="desktop_pair_key">Chave do celular: %1$s</string>
     <string name="desktop_pair_key_body">O Homedroid Desktop pede esta chave junto com o código. Ele confere se o celular que encontra tem esta chave e, a partir daí, só executa ações assinadas por este celular.</string>
+    <string name="apps_search">Buscar apps</string>
+    <string name="apps_no_matches">Nenhum app encontrado</string>
+    <string name="apps_mosquitto_description">Broker MQTT para Home Assistant, Zigbee2MQTT e outros dispositivos de automação residencial.</string>
+    <string name="apps_mosquitto_resource_note">O uso de memória aumenta com a quantidade de dispositivos conectados e mensagens na fila.</string>
+    <string name="apps_connection_details">Porta %1$d\nUsuário %2$s\nSenha padrão %3$s</string>
 </resources>

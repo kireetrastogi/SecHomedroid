@@ -3,6 +3,38 @@
 What changed in each Homedroid release, newest first. Each release also has fuller notes in
 [`docs/releases`](docs/releases) and on the [releases page](https://github.com/sudiptacmd/homedroid/releases).
 
+## 0.9.8 beta
+
+- **Direct Share:** pair browsers with a one-time invitation and send files over an encrypted,
+  direct WebRTC connection on the local network.
+- **Modules:** the dashboard displays bundled app logos. Eclipse Mosquitto is available with a
+  unique default password for MQTT clients. Requested in [#46](https://github.com/sudiptacmd/homedroid/issues/46).
+- **USB storage:** Files can probe known removable mount paths when Android prevents listing
+  `/mnt/media_rw`. This follows up on [#42](https://github.com/sudiptacmd/homedroid/issues/42).
+
+See the [0.9.8 release notes](docs/releases/v0.9.8-beta.md).
+
+## 0.9.7 beta
+
+- **Apps and Modules:** Search by name or ID. The Android app library and web dashboard sort their
+  lists alphabetically. Contributed in [#51](https://github.com/sudiptacmd/homedroid/pull/51).
+- **Temperature:** The dashboard and Dock mode skip battery charge gauges when selecting a CPU
+  temperature. Contributed in [#49](https://github.com/sudiptacmd/homedroid/pull/49).
+- **USB storage:** Homedroid can discover readable drives that Android mounts under `/mnt/media_rw`
+  without publishing an alias under `/storage`. Reported in [#42](https://github.com/sudiptacmd/homedroid/issues/42).
+
+See the [0.9.7 release notes](docs/releases/v0.9.7-beta.md).
+
+## 0.9.6.9 beta
+
+- **Web hosting:** Caddy defaults to the numeric loopback address `127.0.0.1:2019` for its
+  admin API, so startup and reload work on Android devices that cannot resolve `localhost`.
+  Existing Caddyfiles keep their contents, and any explicit admin setting still takes precedence.
+  Reported in [#44](https://github.com/sudiptacmd/homedroid/issues/44), with the fix started in
+  [#45](https://github.com/sudiptacmd/homedroid/pull/45).
+
+See the [0.9.6.9 release notes](docs/releases/v0.9.6.9-beta.md).
+
 ## 0.9.6.8 beta
 
 - **Vaultwarden:** a self-hosted Bitwarden-compatible password manager, loopback-only with a

@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.SearchView
 import android.widget.TextView
 import java.io.File
 
@@ -23,6 +24,8 @@ class AppsActivity : MobileActivity() {
     // A location picked before storage access was granted, applied once it is.
     private var pending: Pair<AppDef, File>? = null
     private val cards = mutableListOf<Card>()
+    private var query = ""
+    private lateinit var noMatches: TextView
     private var filter = 0
     private var subtitle: TextView? = null
     private lateinit var job: MobileUi.Banner
@@ -55,6 +58,7 @@ class AppsActivity : MobileActivity() {
         val turnOn: UiButton,
         val update: UiButton,
         val manage: UiButton,
+        var installed: Boolean = false,
         var updateVisualKey: String = "",
     )
 
@@ -89,10 +93,25 @@ class AppsActivity : MobileActivity() {
         page.addView(design.header("Library"))
         val seg = design.segmented(listOf("All", "Installed", "Available"), 0) { filter = it; refresh() }
         page.addView(seg.view, design.lp(bottom = Space.MD))
+        val search = SearchView(this).apply {
+            isIconifiedByDefault = false
+            queryHint = getString(R.string.apps_search)
+            setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+                override fun onQueryTextSubmit(text: String) = false
+                override fun onQueryTextChange(text: String): Boolean {
+                    this@AppsActivity.query = text.trim()
+                    applyFilter()
+                    return true
+                }
+            })
+        }
+        page.addView(search)
+        noMatches = design.text(getString(R.string.apps_no_matches), TypeStyle.BodyMedium).apply { visibility = View.GONE }
+        page.addView(noMatches)
         emptyInstalled = design.state(Icon.Apps, "No apps installed yet", "Pick one from the library to get started. Installs run in the background.",
             "Show all apps") { seg.select(0, notify = true) }
         page.addView(emptyInstalled)
-        apps.catalog.forEachIndexed { i, app -> page.addView(card(app, i)) }
+        apps.catalog.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).forEachIndexed { i, app -> page.addView(card(app, i)) }
         if (savedInstanceState == null) design.enter(page)
     }
 
@@ -133,7 +152,9 @@ class AppsActivity : MobileActivity() {
         head.addView(pill.view, design.lp(-2, -2, start = Space.SM))
         box.addView(head)
 
-        box.addView(design.text(app.description.substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }, TypeStyle.BodyMedium, p.onSurfaceVariant),
+        val description = if (app.id == "mosquitto") getString(R.string.apps_mosquitto_description)
+        else app.description.substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }
+        box.addView(design.text(description, TypeStyle.BodyMedium, p.onSurfaceVariant),
             design.lp(top = Space.SM))
         ModuleResources.of(this, app.id)?.let { resources ->
             box.addView(design.text(resources.summary, TypeStyle.BodySmall, p.onSurfaceVariant).apply {
@@ -179,6 +200,15 @@ class AppsActivity : MobileActivity() {
         box.addView(actions, design.lp(top = Space.SM))
         cards += Card(app, box, pill, notice, progress, storageRow, storage, install, open, turnOn, update, manage)
         return box
+    }
+
+    private fun applyFilter() {
+        for (c in cards) {
+            val visible = AppLibraryCore.matches(c.app.name, c.app.id, query, c.installed, filter)
+            c.view.setVisibleIfChanged(visible)
+        }
+        emptyInstalled.setVisibleIfChanged(query.isEmpty() && filter == 1 && cards.none { it.installed })
+        noMatches.setVisibleIfChanged(query.isNotEmpty() && cards.none { it.view.visibility == View.VISIBLE })
     }
 
     private fun refresh() {
@@ -239,9 +269,9 @@ class AppsActivity : MobileActivity() {
             c.manage.setVisibleIfChanged(installed)
             if (installed) applyUpdateButton(c, app, upd, busy)
             for (b in listOf(c.install, c.turnOn, c.manage)) if (b.isEnabled == busy) b.isEnabled = !busy
-            c.view.setVisibleIfChanged(when (filter) { 1 -> installed; 2 -> !installed; else -> true })
+            c.installed = installed
         }
-        emptyInstalled.setVisibleIfChanged(filter == 1 && installedCount == 0)
+        applyFilter()
         val checkingSuffix = if (AppUpdates.checking) " · Checking for updates…" else ""
         subtitle?.setTextIfChanged("$installedCount installed · ${cards.size} in the library$checkingSuffix")
 
@@ -365,9 +395,17 @@ class AppsActivity : MobileActivity() {
     /** Less frequent and destructive actions for an installed app. */
     private fun manageSheet(app: AppDef) {
         val s = design.sheet(app.name, "Port ${app.port} · ${app.size}")
+        app.connection?.let { connection ->
+            connection.password(alpine.root)?.let { password ->
+                s.body.addView(design.text(getString(R.string.apps_connection_details, app.port, connection.username, password), TypeStyle.BodyMedium).apply {
+                    setTextIsSelectable(true)
+                }, design.lp(bottom = Space.MD))
+            }
+        }
         ModuleResources.of(this, app.id)?.let { resources ->
             s.body.addView(design.text(resources.summary, TypeStyle.BodyMedium, p.onSurfaceVariant), design.lp(bottom = Space.XS))
-            if (resources.note.isNotBlank()) s.body.addView(design.text(resources.note, TypeStyle.BodySmall, p.onSurfaceVariant),
+            val note = if (app.id == "mosquitto") getString(R.string.apps_mosquitto_resource_note) else resources.note
+            if (note.isNotBlank()) s.body.addView(design.text(note, TypeStyle.BodySmall, p.onSurfaceVariant),
                 design.lp(bottom = Space.MD))
         }
         val busy = Jobs.running

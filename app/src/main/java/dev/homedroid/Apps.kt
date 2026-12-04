@@ -75,6 +75,8 @@ class AppDef(
     val openable: Boolean = true,
     /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
     val gate: GateSpec? = null,
+    /** Connection credentials for services without their own web UI. */
+    val connection: ModuleConnection? = null,
 ) {
     /** Supervisor names of this app's processes. */
     val serviceNames get() = if (services.isEmpty()) listOf(id) else services.map { "$id-${it.name}" }
@@ -173,6 +175,9 @@ class Apps(ctx: Context, private val paths: Paths) {
                         val open = g.optJSONArray("open")?.strings().orEmpty()
                         require(open.all { it.startsWith("/") && !it.startsWith(GateCore.PREFIX) }) { "${o.getString("id")}: gate.open paths start with /" }
                         GateSpec(internal, open)
+                    },
+                    connection = o.optJSONObject("connection")?.let { connection ->
+                        ModuleConnection(connection.getString("username"), connection.getString("passwordFile"))
                     },
                 )
             }

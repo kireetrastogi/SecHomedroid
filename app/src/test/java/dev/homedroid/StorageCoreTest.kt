@@ -38,10 +38,12 @@ class StorageCoreTest {
 
     @Test fun volumeDirNames() {
         assertTrue(StorageCore.isVolumeDirName("1A2B-3C4D"))
+        assertTrue(StorageCore.isVolumeDirName("0123456789AbcDeF"))
         assertTrue(StorageCore.isVolumeDirName("0123abcd-0123-4567-89ab-0123456789ab"))
         assertFalse(StorageCore.isVolumeDirName("emulated"))
         assertFalse(StorageCore.isVolumeDirName("self"))
         assertFalse(StorageCore.isVolumeDirName("1A2B-3C4D.bak"))
+        assertFalse(StorageCore.isVolumeDirName("0123456789AbcDeG"))
     }
 
     @Test fun scanFindsOnlyVolumeFolders() {
@@ -76,5 +78,59 @@ class StorageCoreTest {
             symlinkOrNull(link.toPath(), real.toPath()) != null)
         val declared = listOf(VolumeCandidate(real, "USB drive", true, false, true))
         assertEquals(1, StorageCore.merge(declared, listOf(link)).size)
+    }
+
+    @Test fun rawMountScanFindsExfatAndNtfsAndRejectsSymlinks() {
+        val raw = tmp.newFolder("media_rw")
+        val ntfs = tmp.newFolder("media_rw", "0123456789ABCDEF")
+        val exfat = tmp.newFolder("media_rw", "AAAA-0001")
+        tmp.newFolder("media_rw", "unmounted")
+        val outside = tmp.newFolder("outside")
+        org.junit.Assume.assumeTrue("this OS doesn't allow the test to create symbolic links",
+            symlinkOrNull(File(raw, "BBBB-0002").toPath(), outside.toPath()) != null)
+
+        assertEquals(listOf(ntfs.canonicalFile, exfat.canonicalFile), StorageCore.scanMediaRw(raw))
+        assertTrue(StorageCore.scanMediaRw(File(raw, "absent")).isEmpty())
+    }
+
+    @Test fun rawMountsOnlyFillMissingPublicVolumes() {
+        val storage = tmp.newFolder("storage")
+        val raw = tmp.newFolder("media_rw")
+        val visible = tmp.newFolder("storage", "AAAA-0001")
+        val visibleRaw = tmp.newFolder("media_rw", "aaaa-0001")
+        val missingRaw = tmp.newFolder("media_rw", "BBBB-0002")
+        val ntfs = tmp.newFolder("media_rw", "0123456789ABCDEF")
+        val declared = listOf(VolumeCandidate(File(storage, missingRaw.name), "Samsung HDD", true, false, false))
+
+        val merged = StorageCore.merge(declared, listOf(visible), listOf(visibleRaw, missingRaw, ntfs))
+
+        assertEquals(listOf(missingRaw, visible, ntfs), merged.map { it.root })
+        assertEquals("USB drive (Samsung HDD)", StorageCore.label(merged.first().description, merged.first().usb))
+    }
+
+    @Test fun mountInfoOnlyNamesDirectRawStorageMounts() {
+        val lines = sequenceOf(
+            "24 19 8:1 / /mnt/media_rw/0032-C5D5 rw,nosuid - exfat /dev/block/vold/public:8,1 rw",
+            "25 19 8:2 / /mnt/media_rw/0123456789ABCDEF rw - ntfs /dev/block/vold/public:8,2 rw",
+            "26 24 8:3 / /mnt/media_rw/0032-C5D5/nested rw - exfat /dev/other rw",
+            "27 19 8:3 / /storage/EEEE-FFFF rw - fuse /dev/fuse rw",
+            "28 19 8:4 / /mnt/media_rw/0032-C5D5 rw - exfat /dev/duplicate rw",
+            "short line",
+        )
+        assertEquals(listOf("0032-C5D5", "0123456789ABCDEF"), StorageCore.rawMountNames(lines))
+    }
+
+    @Test fun rawMountScanProbesKnownVolumesWhenItCannotListTheParent() {
+        val raw = tmp.newFolder("media_rw")
+        val known = tmp.newFolder("media_rw", "0032-C5D5")
+        val fromMountInfo = tmp.newFolder("media_rw", "0123456789ABCDEF")
+        try {
+            org.junit.Assume.assumeTrue("this OS can't make a folder unlistable", raw.setReadable(false, false) && raw.list() == null)
+            val names = listOf(known.name, "missing", "BBBB-0002", "../outside")
+            val discovered = StorageCore.scanMediaRw(raw, names) { listOf(fromMountInfo.name) }
+            assertEquals(listOf(known.canonicalFile, fromMountInfo.canonicalFile).sortedBy { it.name }, discovered)
+        } finally {
+            raw.setReadable(true, true)
+        }
     }
 }
