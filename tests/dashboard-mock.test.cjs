@@ -390,7 +390,9 @@ test('Home Assistant is served by the login gate, so it opens over HTTPS too', (
   // 2026.12+ keeps its HTTP settings in .storage/http and reads the YAML only once, so both are set.
   assert.match(run, /"server_host": \["127\.0\.0\.1"\], "server_port": 18123/);
   assert.match(run, /os\.path\.join\(d, "\.storage", "http"\)/);
-  assert.match(run, /ours = "\\nhttp:\\n  server_host: 127\.0\.0\.1\\n  server_port: 18123\\n"/);
+  // The gate adds X-Forwarded-For: Home Assistant trusts it (and keeps any proxy of the user's) or answers 400.
+  assert.match(run, /ours = "\\nhttp:\\n  server_host: 127\.0\.0\.1\\n  server_port: 18123\\n  use_x_forwarded_for: true\\n  trusted_proxies:\\n    - 127\.0\.0\.1\\n"/);
+  assert.match(run, /c\["trusted_proxies"\] = proxies \+ \["127\.0\.0\.1"\]/);
   assert.match(run, /exec \/opt\/homeassistant\/bin\/hass --config \/var\/lib\/homeassistant$/);
 });
 

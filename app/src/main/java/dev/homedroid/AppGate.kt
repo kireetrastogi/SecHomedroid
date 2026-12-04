@@ -71,11 +71,16 @@ object GateCore {
     /**
      * The request head sent to the app on 127.0.0.1:[port]: the original target, the client's
      * headers without hop-by-hop ones and without the dashboard cookie, and one request per
-     * connection, except a WebSocket upgrade, which keeps its Upgrade headers.
+     * connection, except a WebSocket upgrade, which keeps its Upgrade headers. [remote] (who
+     * connected to the gate) is added to X-Forwarded-For, as a reverse proxy does: an app that
+     * trusts only the gate then sees the real visitor, or the last proxy before the gate (a NAS,
+     * say), and a visitor can't pass as another address.
      */
-    fun requestHead(method: String, target: String, headers: Map<String, String>, port: Int, cookieNames: Collection<String>): String {
+    fun requestHead(method: String, target: String, headers: Map<String, String>, port: Int, cookieNames: Collection<String>, remote: String): String {
         val sb = StringBuilder("$method $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n")
-        for ((k, v) in headers) if (k !in HOP_BY_HOP) sb.append(k).append(": ").append(v).append("\r\n")
+        for ((k, v) in headers) if (k !in HOP_BY_HOP && k != "x-forwarded-for") sb.append(k).append(": ").append(v).append("\r\n")
+        val forwarded = headers["x-forwarded-for"]?.trim()?.takeIf { it.isNotEmpty() }
+        sb.append("x-forwarded-for: ").append(if (forwarded != null) "$forwarded, $remote" else remote).append("\r\n")
         stripCookie(headers["cookie"], cookieNames)?.let { sb.append("cookie: ").append(it).append("\r\n") }
         if (isUpgrade(headers)) sb.append("connection: Upgrade\r\nupgrade: ").append(headers["upgrade"]).append("\r\n")
         else sb.append("connection: close\r\n")
@@ -172,7 +177,7 @@ class AppGate(
         upstream.use { up ->
             up.soTimeout = 15 * 60_000 // long polls answer well within this
             val upOut = up.getOutputStream()
-            upOut.write(GateCore.requestHead(r.method, r.target, r.headers, internalPort, cookieNames).toByteArray())
+            upOut.write(GateCore.requestHead(r.method, r.target, r.headers, internalPort, cookieNames, r.remote).toByteArray())
             if (r.length > 0) r.bodyTo(upOut)
             upOut.flush()
             if (GateCore.isUpgrade(r.headers)) {

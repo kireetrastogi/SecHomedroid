@@ -49,7 +49,7 @@ class GateCoreTest {
         assertNull(GateCore.stripCookie(null, names))
         val head = GateCore.requestHead("POST", "/rest/config?a=%20b", mapOf(
             "host" to "phone:8384", "cookie" to "homedroid_session=abc; agh_session=x", "connection" to "keep-alive",
-            "content-length" to "2", "x-csrf-token-abc" to "t", "transfer-encoding" to "chunked"), 18384, listOf("homedroid_session"))
+            "content-length" to "2", "x-csrf-token-abc" to "t", "transfer-encoding" to "chunked"), 18384, listOf("homedroid_session"), "192.168.1.50")
         assertTrue(head, head.startsWith("POST /rest/config?a=%20b HTTP/1.1\r\nHost: 127.0.0.1:18384\r\n"))
         assertTrue(head.contains("cookie: agh_session=x\r\n"))
         assertFalse(head.contains("homedroid_session"))
@@ -59,9 +59,20 @@ class GateCoreTest {
         assertFalse(head.contains("keep-alive"))
         assertFalse(head.contains("transfer-encoding"))
         assertTrue(head.endsWith("\r\n\r\n"))
-        val ws = GateCore.requestHead("GET", "/ws", mapOf("upgrade" to "websocket", "connection" to "keep-alive, Upgrade", "sec-websocket-key" to "k"), 1, listOf("c"))
+        val ws = GateCore.requestHead("GET", "/ws", mapOf("upgrade" to "websocket", "connection" to "keep-alive, Upgrade", "sec-websocket-key" to "k"), 1, listOf("c"), "127.0.0.1")
         assertTrue(ws.contains("connection: Upgrade\r\nupgrade: websocket\r\n"))
         assertTrue(ws.contains("sec-websocket-key: k\r\n"))
+    }
+
+    @Test fun theGateAddsWhoConnectedToXForwardedFor() {
+        fun xff(headers: Map<String, String>, remote: String) = GateCore.requestHead("GET", "/", headers, 1, emptyList(), remote)
+            .lines().filter { it.startsWith("x-forwarded-for:") }
+        assertEquals("a visitor on the network", listOf("x-forwarded-for: 192.168.1.50"), xff(emptyMap(), "192.168.1.50"))
+        assertEquals("behind a NAS's reverse proxy: the visitor, then the NAS",
+            listOf("x-forwarded-for: 203.0.113.7, 192.168.1.20"), xff(mapOf("x-forwarded-for" to "203.0.113.7"), "192.168.1.20"))
+        assertEquals("a visitor's own claim is kept to the left of its real address",
+            listOf("x-forwarded-for: 10.0.0.1, 192.168.1.50"), xff(mapOf("x-forwarded-for" to " 10.0.0.1 "), "192.168.1.50"))
+        assertEquals("never two headers", listOf("x-forwarded-for: 192.168.1.50"), xff(mapOf("x-forwarded-for" to ""), "192.168.1.50"))
     }
 
     @Test fun loginPageEscapesAndHasNoScripts() {
@@ -94,6 +105,9 @@ class GateCoreTest {
         val haRun = ha.run.joinToString(" ")
         assertTrue(haRun.contains("\"server_host\": [\"127.0.0.1\"], \"server_port\": ${ha.gate!!.internalPort}"))
         assertTrue(haRun.contains("server_host: 127.0.0.1\\n  server_port: ${ha.gate!!.internalPort}"))
+        // The gate adds X-Forwarded-For, which Home Assistant answers with 400 unless it trusts the gate.
+        assertTrue(haRun.contains("use_x_forwarded_for: true\\n  trusted_proxies:\\n    - 127.0.0.1"))
+        assertTrue("its stored settings too, keeping the user's own proxies", haRun.contains("c[\"trusted_proxies\"] = proxies + [\"127.0.0.1\"]"))
         assertFalse("the companion app's paths, not setup", ha.gate!!.open.any { it == "/" || it == "/api/" || "onboarding" in it })
         // Zigbee2MQTT's launcher sets its web UI (settings can't move it off loopback).
         val z2m = gated.getValue("zigbee2mqtt")
