@@ -184,7 +184,12 @@ class Http(
                 }
                 clients.add(client)
                 try {
-                    pool.execute { try { serve(client) } finally { clients.remove(client) } }
+                    pool.execute {
+                        // An uncaught throwable on a pool thread takes down the whole app, so no
+                        // connection may end with one (but running out of memory still does).
+                        try { serve(client) } catch (e: VirtualMachineError) { throw e } catch (_: Throwable) {
+                        } finally { clients.remove(client) }
+                    }
                 } catch (_: RejectedExecutionException) {
                     clients.remove(client)
                     client.close()
@@ -203,6 +208,9 @@ class Http(
 
     private fun serve(accepted: Socket) = accepted.use {
         accepted.soTimeout = 8_000
+        // Handshake first: Android's getInputStream() runs it too, and throws java.lang.Error when
+        // it fails (plain HTTP on the HTTPS port, a browser that doesn't trust the certificate).
+        if (accepted is javax.net.ssl.SSLSocket) try { accepted.startHandshake() } catch (_: Exception) { return@use }
         val tlsOptional = sniffTls ?: return@use serveOn(accepted, accepted.getInputStream(), secure = accepted is javax.net.ssl.SSLSocket)
         // This port also speaks TLS: a TLS handshake always starts with byte 0x16 (a handshake
         // record), and no HTTP request does. The TLS layer (EngineTlsSocket) is given that byte back.
