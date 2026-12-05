@@ -37,7 +37,7 @@ class AppGateTest {
         }.apply { isDaemon = true }.start()
         gate = AppGate("Syncthing", 0, app.localPort, listOf("/.well-known/"), cookieNames = listOf("homedroid_session"),
             session = { it.cookie("homedroid_session") == "good" },
-            login = { _, pw -> if (pw == "right") Result.success("homedroid_session=good; Path=/; HttpOnly; SameSite=Strict") else Result.failure(Exception("Incorrect password")) },
+            login = { _, pw, _ -> if (pw == "right") Result.success("homedroid_session=good; Path=/; HttpOnly; SameSite=Strict") else Result.failure(Exception("Incorrect password")) },
             allowed = { !blocked },
             bindAddress = InetAddress.getLoopbackAddress(),
             tls = TlsCore.sslContext(TlsCore.ServerKeys(arrayOf(serverCert, authority.intermediate), serverKey.private)))
@@ -80,7 +80,7 @@ class AppGateTest {
         gate.stop()
         gate = AppGate("Home Assistant", 0, app.localPort, listOf("/auth/"), appAuth = true, closed = listOf("/api/onboarding"),
             cookieNames = listOf("homedroid_session"), session = { false },
-            login = { _, _ -> Result.failure(Exception("no")) }, bindAddress = InetAddress.getLoopbackAddress())
+            login = { _, _, _ -> Result.failure(Exception("no")) }, bindAddress = InetAddress.getLoopbackAddress())
         gate.start()
         val page = get("/lovelace/0?external_auth=1", "Accept: text/html,application/xhtml+xml\r\n")
         assertEquals(200, page.status)

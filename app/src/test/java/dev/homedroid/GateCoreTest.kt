@@ -112,6 +112,12 @@ class GateCoreTest {
         assertFalse(page.contains("<b>") || page.contains("<i>"))
         assertTrue(page.contains("action=\"/__homedroid/login\""))
         assertEquals(mapOf("password" to "a b&c", "next" to "/x?y=1"), GateCore.parseForm("password=a+b%26c&next=%2Fx%3Fy%3D1"))
+        assertFalse("no code field with two-factor login off", page.contains("name=\"code\""))
+        val withCode = GateCore.loginPage("Home Assistant", "/", null, askCode = true)
+        assertTrue(withCode.contains("name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" required"))
+        assertTrue(withCode.indexOf("name=\"password\"") < withCode.indexOf("name=\"code\""))
+        assertFalse(withCode.contains("<script"))
+        assertEquals("123456", GateCore.parseForm("password=x&code=123456&next=%2F")["code"])
     }
 
     @Test fun catalogGatesMatchHowTheAppsAreStarted() {

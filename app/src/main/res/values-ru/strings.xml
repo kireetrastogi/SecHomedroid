@@ -352,6 +352,18 @@
     <string name="settings_viewer_password_same">Он должен отличаться от пароля панели</string>
     <string name="settings_viewer_password_remove">Удалить пароль для просмотра</string>
     <string name="settings_viewer_password_remove_body">Отключить доступ только для чтения и завершить сеансы наблюдателей</string>
+    <string name="settings_two_factor">Двухфакторный вход</string>
+    <string name="settings_two_factor_off">Выключен. Настройте его в настройках панели</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="one">Включён · остался %1$d код восстановления</item>
+        <item quantity="few">Включён · осталось %1$d кода восстановления</item>
+        <item quantity="many">Включён · осталось %1$d кодов восстановления</item>
+        <item quantity="other">Включён · осталось %1$d кода восстановления</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">Выключить двухфакторный вход?</string>
+    <string name="settings_two_factor_off_body">Для входа в панель и приложения снова будет нужен только пароль. Используйте это, если потеряли приложение-аутентификатор и коды восстановления; включить снова можно в панели.</string>
+    <string name="settings_two_factor_turn_off">Выключить</string>
+    <string name="settings_two_factor_turned_off">Двухфакторный вход выключен</string>
     <string name="settings_viewer_password_remove_sheet_body">Наблюдатели выйдут из аккаунта, а пароль для просмотра перестанет работать.</string>
     <string name="settings_viewer_password_removed">Пароль для просмотра удалён</string>
     <string name="settings_password_viewer_clash">Он должен отличаться от пароля для просмотра</string>

@@ -18,7 +18,12 @@ class AuthSecurity(
     /** Read-only viewer sessions live apart from [sessions], so everything that checks [session] refuses them. */
     private val viewers = state.optJSONObject("viewers") ?: JSONObject().also { state.put("viewers", it) }
 
-    @Synchronized fun password(peer: String, verify: () -> Boolean): Result {
+    /**
+     * [verify] under the lockout: refused while [peer] or the account is locked, and counted when
+     * false. A success forgets [peer]'s failures unless [final] is false: the right password with
+     * two-factor on is only half a login, and must not wipe the count of wrong codes before it.
+     */
+    @Synchronized fun password(peer: String, final: Boolean = true, verify: () -> Boolean): Result {
         val now = clock()
         prune(now)
         val local = peers.optJSONObject(peer) ?: JSONObject().put("count", 0).put("until", now + COOLDOWN)
@@ -27,7 +32,7 @@ class AuthSecurity(
             if (global.optInt("count") >= ACCOUNT_LIMIT) global.optLong("until") else 0)
         if (until > now) return Result(false, (until - now + 999) / 1000)
         if (verify()) {
-            if (peers.has(peer)) { peers.remove(peer); persist(state.toString()) }
+            if (final && peers.has(peer)) { peers.remove(peer); persist(state.toString()) }
             return Result(true)
         }
         local.put("count", local.optInt("count") + 1)

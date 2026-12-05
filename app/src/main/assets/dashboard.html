@@ -1255,6 +1255,7 @@ html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color
     <div class="brand"><img src="/favicon.svg" alt="">Homedroid</div>
     <div class="muted">Enter the dashboard password shown in the Homedroid app on your phone.</div>
     <label class="field">Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <label class="field hidden" id="loginCodeField">Code from your authenticator app<input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="13" spellcheck="false"><span class="hint">Or one of your recovery codes.</span></label>
     <div id="loginError" class="hint" style="color:var(--bad)"></div>
     <button class="btn primary" type="submit" style="height:38px">Log in</button>
   </form>
@@ -1377,7 +1378,7 @@ html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color
           <li>Windows: in Device Manager, open the network adapter's <b>Power Management</b> and <b>Advanced</b> tabs and allow <i>Wake on Magic Packet</i>. Turning off <i>Fast startup</i> helps a shut-down PC wake.</li>
           <li>Linux: <span class="mono">ethtool -s &lt;interface&gt; wol g</span>. Mac: <i>Wake for network access</i> in Energy settings.</li>
           <li>Use a network cable if you can; few computers wake over Wi-Fi. The MAC address is the wired adapter's (<span class="mono">ipconfig /all</span>, <span class="mono">ip link</span>).</li>
-          <li>From scripts and phone shortcuts: <span class="mono">POST /api/wol/wake</span> with <span class="mono">{"id": "…"}</span> or <span class="mono">{"mac": "…"}</span> and the dashboard password as a Bearer token.</li>
+          <li>From scripts and phone shortcuts: <span class="mono">POST /api/wol/wake</span> with <span class="mono">{"id": "…"}</span> or <span class="mono">{"mac": "…"}</span> and the dashboard password as a Bearer token (not while two-factor login is on).</li>
         </ul>
       </details>
     </section>
@@ -1540,6 +1541,8 @@ html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color
       </div>
       <h2>Secure connection (HTTPS)</h2>
       <div class="card pad ipcam-stack" id="httpsBox"><div class="skeleton" style="width:40%"></div></div>
+      <h2>Two-factor login</h2>
+      <div class="card pad ipcam-stack" id="twoFactorBox"><div class="skeleton" style="width:40%"></div></div>
       <h2>Appearance</h2>
       <div class="card pad ipcam-stack" id="appearanceBox">
         <div class="row"><div class="grow"><div style="font-weight:600" data-appear-summary>Theme, layout and fonts</div><div class="hint">Layouts, 15 themes, fonts, widgets and OLED burn-in care. Saved on this phone, so every browser gets the same look.</div></div>
@@ -1963,7 +1966,7 @@ const DASH_ROWS = [
   ['Windows: in Device Manager, open the network adapter\'s <b>Power Management</b> and <b>Advanced</b> tabs and allow <i>Wake on Magic Packet</i>. Turning off <i>Fast startup</i> helps a shut-down PC wake.', 'Windows: no Gerenciador de Dispositivos, abra as guias <b>Gerenciamento de Energia</b> e <b>Avançado</b> do adaptador de rede e permita <i>Wake on Magic Packet</i>. Desativar a <i>Inicialização rápida</i> ajuda um PC desligado a acordar.', 'Windows: في إدارة الأجهزة افتح تبويبي <b>إدارة الطاقة</b> و<b>خيارات متقدمة</b> لمحوّل الشبكة واسمح بـ <i>Wake on Magic Packet</i>. يساعد إيقاف <i>التشغيل السريع</i> على إيقاظ جهاز مُطفأ.', 'Windows: в диспетчере устройств откройте вкладки <b>Управление электропитанием</b> и <b>Дополнительно</b> сетевого адаптера и разрешите <i>Wake on Magic Packet</i>. Отключение <i>быстрого запуска</i> помогает включить выключенный ПК.'],
   ['Linux: <span>ethtool -s &lt;interface&gt; wol g</span>. Mac: <i>Wake for network access</i> in Energy settings.', 'Linux: <span>ethtool -s &lt;interface&gt; wol g</span>. Mac: <i>Wake for network access</i> nas configurações de Energia.', 'Linux: <span>ethtool -s &lt;interface&gt; wol g</span>. Mac: <i>Wake for network access</i> في إعدادات الطاقة.', 'Linux: <span>ethtool -s &lt;interface&gt; wol g</span>. Mac: <i>Wake for network access</i> в настройках энергопотребления.'],
   ['Use a network cable if you can; few computers wake over Wi-Fi. The MAC address is the wired adapter\'s (<span>ipconfig /all</span>, <span>ip link</span>).', 'Use um cabo de rede, se puder; poucos computadores acordam por Wi-Fi. O endereço MAC é o do adaptador com fio (<span>ipconfig /all</span>, <span>ip link</span>).', 'استخدم كبل شبكة إن أمكن، فقليل من الأجهزة تستيقظ عبر Wi-Fi. عنوان MAC هو عنوان المحوّل السلكي (<span>ipconfig /all</span> و<span>ip link</span>).', 'По возможности используйте сетевой кабель: мало какие компьютеры включаются по Wi-Fi. MAC-адрес берётся у проводного адаптера (<span>ipconfig /all</span>, <span>ip link</span>).'],
-  ['From scripts and phone shortcuts: <span>POST /api/wol/wake</span> with <span>{"id": "…"}</span> or <span>{"mac": "…"}</span> and the dashboard password as a Bearer token.', 'Por scripts e atalhos do celular: <span>POST /api/wol/wake</span> com <span>{"id": "…"}</span> ou <span>{"mac": "…"}</span> e a senha do painel como token Bearer.', 'من السكربتات واختصارات الهاتف: <span>POST /api/wol/wake</span> مع <span>{"id": "…"}</span> أو <span>{"mac": "…"}</span> وكلمة مرور لوحة التحكم كرمز Bearer.', 'Из скриптов и ярлыков телефона: <span>POST /api/wol/wake</span> с <span>{"id": "…"}</span> или <span>{"mac": "…"}</span> и паролем панели в качестве Bearer-токена.'],
+  ['From scripts and phone shortcuts: <span>POST /api/wol/wake</span> with <span>{"id": "…"}</span> or <span>{"mac": "…"}</span> and the dashboard password as a Bearer token (not while two-factor login is on).', 'Por scripts e atalhos do celular: <span>POST /api/wol/wake</span> com <span>{"id": "…"}</span> ou <span>{"mac": "…"}</span> e a senha do painel como token Bearer (não com o login em duas etapas ativado).', 'من السكربتات واختصارات الهاتف: <span>POST /api/wol/wake</span> مع <span>{"id": "…"}</span> أو <span>{"mac": "…"}</span> وكلمة مرور لوحة التحكم كرمز Bearer (ليس أثناء تفعيل تسجيل الدخول بخطوتين).', 'Из скриптов и ярлыков телефона: <span>POST /api/wol/wake</span> с <span>{"id": "…"}</span> или <span>{"mac": "…"}</span> и паролем панели в качестве Bearer-токена (не при включённом двухфакторном входе).'],
   ['Chat with a model on this phone or a cloud service you connect, and use them from your other apps.', 'Converse com um modelo neste celular ou com um serviço na nuvem que você conectar, e use-os nos seus outros apps.', 'تحدّث مع نموذج على هذا الهاتف أو مع خدمة سحابية تربطها، واستخدمها في تطبيقاتك الأخرى.', 'Общайтесь с моделью на этом телефоне или с подключённым облачным сервисом и используйте их в других приложениях.'],
   ['Model', 'Modelo', 'النموذج', 'Модель'],
   ['New chat', 'Nova conversa', 'محادثة جديدة', 'Новый чат'],
@@ -2691,6 +2694,22 @@ const DASH_ROWS = [
   ['<b>Settings → Security → More security settings → Encryption &amp; credentials → Install a certificate → CA certificate</b>, then pick the file (the menu names differ a little by phone).', '<b>Configurações → Segurança → Mais configurações de segurança → Criptografia e credenciais → Instalar um certificado → Certificado de CA</b> e escolha o arquivo (os nomes dos menus mudam um pouco conforme o celular).', '<b>الإعدادات ← الأمان ← المزيد من إعدادات الأمان ← التشفير وبيانات الاعتماد ← تثبيت شهادة ← شهادة CA</b>، ثم اختر الملف (تختلف أسماء القوائم قليلًا حسب الهاتف).', '<b>Настройки → Безопасность → Другие настройки безопасности → Шифрование и учётные данные → Установка сертификата → Сертификат ЦС</b>, затем выберите файл (названия меню немного различаются на разных телефонах).'],
   ['Download the <b>PEM</b> file, then <code>sudo cp homedroid-ca.pem /usr/local/share/ca-certificates/homedroid-ca.crt &amp;&amp; sudo update-ca-certificates</code>. Chrome and Chromium: <b>Settings → Privacy and security → Security → Manage certificates</b> → import it as an authority.', 'Baixe o arquivo <b>PEM</b> e depois <code>sudo cp homedroid-ca.pem /usr/local/share/ca-certificates/homedroid-ca.crt &amp;&amp; sudo update-ca-certificates</code>. Chrome e Chromium: <b>Configurações → Privacidade e segurança → Segurança → Gerenciar certificados</b> → importe como autoridade.', 'نزّل ملف <b>PEM</b>، ثم <code>sudo cp homedroid-ca.pem /usr/local/share/ca-certificates/homedroid-ca.crt &amp;&amp; sudo update-ca-certificates</code>. في Chrome وChromium: <b>الإعدادات ← الخصوصية والأمان ← الأمان ← إدارة الشهادات</b> ← استوردها كجهة إصدار.', 'Скачайте файл <b>PEM</b>, затем <code>sudo cp homedroid-ca.pem /usr/local/share/ca-certificates/homedroid-ca.crt &amp;&amp; sudo update-ca-certificates</code>. Chrome и Chromium: <b>Настройки → Конфиденциальность и безопасность → Безопасность → Управление сертификатами</b> → импортируйте как центр сертификации.'],
   ['<b>Settings → Privacy &amp; Security → Certificates → View Certificates → Authorities → Import</b>, and tick <b>Trust this CA to identify websites</b>.', '<b>Configurações → Privacidade e segurança → Certificados → Ver certificados → Autoridades → Importar</b> e marque <b>Confiar nesta CA para identificar sites</b>.', '<b>الإعدادات ← الخصوصية والأمان ← الشهادات ← عرض الشهادات ← المراجع ← استيراد</b>، وحدّد <b>الثقة في هذه الجهة لتعريف المواقع</b>.', '<b>Настройки → Приватность и защита → Сертификаты → Просмотр сертификатов → Центры сертификации → Импортировать</b> и отметьте <b>Доверять при идентификации веб-сайтов</b>.'],
+// Two-factor login (Settings)
+  ['Two-factor login', 'Login em duas etapas', 'تسجيل الدخول بخطوتين', 'Двухфакторный вход'],
+  ['Code from your authenticator app', 'Código do seu app autenticador', 'الرمز من تطبيق المصادقة', 'Код из приложения-аутентификатора'],
+  ['Or one of your recovery codes.', 'Ou um dos seus códigos de recuperação.', 'أو أحد رموز الاسترداد.', 'Или один из ваших кодов восстановления.'],
+  ['Code from the app', 'Código do app', 'الرمز من التطبيق', 'Код из приложения'],
+  ['Key', 'Chave', 'المفتاح', 'Ключ'],
+  ['New recovery codes', 'Novos códigos de recuperação', 'رموز استرداد جديدة', 'Новые коды восстановления'],
+  ['Set up two-factor login', 'Configurar login em duas etapas', 'إعداد تسجيل الدخول بخطوتين', 'Настроить двухфакторный вход'],
+  ['I\'ve saved them', 'Já guardei', 'حفظتها', 'Я сохранил их'],
+  ['QR code for an authenticator app', 'QR code para um app autenticador', 'رمز QR لتطبيق المصادقة', 'QR-код для приложения-аутентификатора'],
+  ['Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…), or type the key in. Then enter the code it shows.', 'Escaneie com um app autenticador (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…) ou digite a chave. Depois insira o código que ele mostra.', 'امسح هذا بتطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو 1Password أو Bitwarden أو Aegis…)، أو اكتب المفتاح. ثم أدخل الرمز الذي يعرضه.', 'Отсканируйте это приложением-аутентификатором (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…) или введите ключ вручную. Затем введите показанный код.'],
+  ['Few recovery codes are left: make new ones, so a lost authenticator app doesn\'t lock you out.', 'Restam poucos códigos de recuperação: crie novos, para que perder o app autenticador não bloqueie seu acesso.', 'تبقّى عدد قليل من رموز الاسترداد: أنشئ رموزًا جديدة، حتى لا يمنعك فقدان تطبيق المصادقة من الدخول.', 'Осталось мало кодов восстановления: создайте новые, чтобы потеря приложения-аутентификатора не лишила вас доступа.'],
+  ['Lost the authenticator app and the recovery codes? Turn two-factor login off in the Homedroid app on the phone itself (Settings).', 'Perdeu o app autenticador e os códigos de recuperação? Desative o login em duas etapas no app Homedroid do próprio celular (Configurações).', 'فقدت تطبيق المصادقة ورموز الاسترداد؟ أوقف تسجيل الدخول بخطوتين من تطبيق Homedroid على الهاتف نفسه (الإعدادات).', 'Потеряли приложение-аутентификатор и коды восстановления? Выключите двухфакторный вход в приложении Homedroid на самом телефоне (Настройки).'],
+  ['Ask for a code from an authenticator app after the password, at the dashboard and at every app\'s login page (Home Assistant, Zigbee2MQTT, Syncthing…). A stolen or guessed password alone is then not enough. Recommended when a domain points here from the internet.', 'Pede um código de um app autenticador depois da senha, no painel e na página de login de cada app (Home Assistant, Zigbee2MQTT, Syncthing…). Assim, uma senha roubada ou adivinhada não basta. Recomendado quando um domínio aponta para cá pela internet.', 'يطلب رمزًا من تطبيق مصادقة بعد كلمة المرور، في لوحة التحكم وفي صفحة تسجيل الدخول لكل تطبيق (Home Assistant وZigbee2MQTT وSyncthing…). عندها لا تكفي كلمة مرور مسروقة أو مخمَّنة وحدها. يُنصح به عندما يشير نطاق إلى هنا من الإنترنت.', 'Запрашивать код из приложения-аутентификатора после пароля — в панели и на странице входа каждого приложения (Home Assistant, Zigbee2MQTT, Syncthing…). Тогда украденного или угаданного пароля недостаточно. Рекомендуется, если сюда из интернета указывает домен.'],
+  ['<b>Two-factor login is on. Other browsers were signed out. These are your recovery codes.</b> Each works once, in place of a code from the app. Save them somewhere safe now: they aren\'t shown again.', '<b>O login em duas etapas está ativado. Os outros navegadores foram desconectados. Estes são seus códigos de recuperação.</b> Cada um funciona uma vez, no lugar de um código do app. Guarde-os em um lugar seguro agora: eles não serão mostrados de novo.', '<b>تم تفعيل تسجيل الدخول بخطوتين. تم تسجيل خروج المتصفحات الأخرى. هذه رموز الاسترداد الخاصة بك.</b> يعمل كل رمز مرة واحدة، بدلًا من رمز التطبيق. احفظها في مكان آمن الآن: لن تُعرض مرة أخرى.', '<b>Двухфакторный вход включён. Другие браузеры вышли из системы. Это ваши коды восстановления.</b> Каждый работает один раз вместо кода из приложения. Сохраните их в надёжном месте сейчас: они больше не будут показаны.'],
+  ['<b>New recovery codes. The old ones no longer work.</b> Each works once, in place of a code from the app. Save them somewhere safe now: they aren\'t shown again.', '<b>Novos códigos de recuperação. Os antigos não funcionam mais.</b> Cada um funciona uma vez, no lugar de um código do app. Guarde-os em um lugar seguro agora: eles não serão mostrados de novo.', '<b>رموز استرداد جديدة. الرموز القديمة لم تعد تعمل.</b> يعمل كل رمز مرة واحدة، بدلًا من رمز التطبيق. احفظها في مكان آمن الآن: لن تُعرض مرة أخرى.', '<b>Новые коды восстановления. Старые больше не действуют.</b> Каждый работает один раз вместо кода из приложения. Сохраните их в надёжном месте сейчас: они больше не будут показаны.'],
 // 03-toasts
   ['Settings saved', 'Configurações salvas', 'تم حفظ الإعدادات', 'Настройки сохранены'],
   ['Choose a .zip or .tar.gz archive', 'Escolha um arquivo .zip ou .tar.gz', 'اختر أرشيفًا بصيغة .zip أو .tar.gz', 'Выберите архив .zip или .tar.gz'],
@@ -2819,6 +2838,7 @@ const DASH_ROWS = [
   ['HTTPS only is on', 'Somente HTTPS ativado', 'تم تشغيل HTTPS فقط', 'Только HTTPS включено'],
   ['HTTPS only is off', 'Somente HTTPS desativado', 'تم إيقاف HTTPS فقط', 'Только HTTPS выключено'],
   ['Fingerprint copied', 'Impressão digital copiada', 'نُسخت البصمة', 'Отпечаток скопирован'],
+  ['Two-factor login is off', 'Login em duas etapas desativado', 'تم إيقاف تسجيل الدخول بخطوتين', 'Двухфакторный вход выключен'],
 // 04-patterns
   ['Delete %1?', 'Excluir %1?', 'حذف %1؟', 'Удалить %1?'],
   ['Remove %1?', 'Remover %1?', 'إزالة %1؟', 'Удалить %1?'],
@@ -2839,6 +2859,8 @@ const DASH_ROWS = [
   ['Delete the profile %1?', 'Excluir o perfil %1?', 'حذف الملف الشخصي %1؟', 'Удалить профиль %1?'],
   ['Delete the page %1?', 'Excluir a página %1?', 'حذف الصفحة %1؟', 'Удалить страницу %1?'],
   ['Nothing was deleted: type "%1" to confirm', 'Nada foi excluído: digite "%1" para confirmar', 'لم يُحذف شيء: اكتب "%1" للتأكيد', 'Ничего не удалено: введите «%1» для подтверждения'],
+  ['<b>Two-factor login is on.</b> The dashboard and every app\'s login page ask for a code from your authenticator app after the password. %1 recovery codes left.', '<b>O login em duas etapas está ativado.</b> O painel e a página de login de cada app pedem um código do seu app autenticador depois da senha. %1 códigos de recuperação restantes.', '<b>تسجيل الدخول بخطوتين مفعّل.</b> تطلب لوحة التحكم وصفحة تسجيل الدخول لكل تطبيق رمزًا من تطبيق المصادقة بعد كلمة المرور. الرموز المتبقية للاسترداد: %1.', '<b>Двухфакторный вход включён.</b> Панель и страница входа каждого приложения после пароля запрашивают код из приложения-аутентификатора. Осталось кодов восстановления: %1.'],
+  ['<b>Two-factor login is on.</b> The dashboard and every app\'s login page ask for a code from your authenticator app after the password. %1 recovery code left.', '<b>O login em duas etapas está ativado.</b> O painel e a página de login de cada app pedem um código do seu app autenticador depois da senha. %1 código de recuperação restante.', '<b>تسجيل الدخول بخطوتين مفعّل.</b> تطلب لوحة التحكم وصفحة تسجيل الدخول لكل تطبيق رمزًا من تطبيق المصادقة بعد كلمة المرور. الرموز المتبقية للاسترداد: %1.', '<b>Двухфакторный вход включён.</b> Панель и страница входа каждого приложения после пароля запрашивают код из приложения-аутентификатора. Осталось кодов восстановления: %1.'],
 // ---- rows end
 ];
 /** The dashboard language: the saved choice (localStorage hd.lang) or the browser's, if a catalogue exists for it. */
@@ -3595,8 +3617,15 @@ function showApp(status) {
 $('#loginForm').onsubmit = async e => {
   e.preventDefault();
   const btn = e.submitter; if (btn) btn.disabled = true;
-  try { const login = await api('login', {method: 'POST', body: {password: $('#password').value}}); setRole(login.role); $('#password').value = ''; $('#loginError').textContent = ''; showApp(); }
-  catch (err) { $('#loginError').textContent = err.message; }
+  try {
+    const login = await api('login', {method: 'POST', body: {password: $('#password').value, code: $('#loginCode').value}}); setRole(login.role);
+    $('#password').value = ''; $('#loginCode').value = ''; $('#loginError').textContent = '';
+    $('#loginCodeField').classList.add('hidden'); showApp();
+  } catch (err) {
+    // Two-factor login: the right password asks for the code next.
+    if (err.data?.needCode) { $('#loginCodeField').classList.remove('hidden'); $('#loginCode').focus(); }
+    $('#loginError').textContent = err.message;
+  }
   finally { if (btn) btn.disabled = false; }
 };
 
@@ -10584,6 +10613,7 @@ $('#settingsForm').oninput = e => { if (e.target.id) settingsDirty.add(e.target.
 async function renderSettings() {
   renderUpdate();
   renderHttps();
+  renderTwoFactor();
   if (settingsLoaded) return;
   try {
     const data = await api('settings');
@@ -10669,6 +10699,75 @@ async function renderHttps() {
     try { await api('https', {local: true, method: 'POST', body: {httpsOnly: e.target.checked}}); toast(e.target.checked ? 'HTTPS only is on' : 'HTTPS only is off'); }
     catch (x) { e.target.checked = !e.target.checked; toast(x.message, true); }
     box._html = null; renderHttps();
+  };
+}
+
+// ---- Two-factor login ------------------------------------------------------------------
+// A code from an authenticator app after the password, for the dashboard and every app's login
+// gate. view: the setup being confirmed ({secret, uri}) or recovery codes to show once ({codes}).
+const tf = {view: null};
+function tfCodes(codes, title) {
+  return `${notice('info', `<b>${esc(title)}</b> Each works once, in place of a code from the app. Save them somewhere safe now: they aren't shown again.`)}
+    <pre class="mono" style="margin:0;user-select:all">${codes.map(esc).join('\n')}</pre>
+    <div class="row"><button class="btn primary" type="button" data-tf="done">I've saved them</button></div>`;
+}
+function tfSecret(s) { return s.replace(/(.{4})/g, '$1 ').trim(); }
+async function renderTwoFactor() {
+  const box = $('#twoFactorBox');
+  if (!box) return;
+  let t;
+  try { t = await api('twofactor', {local: true}); }
+  catch (e) { return setHTML(box, notice('bad', esc(e.message))); }
+  const v = tf.view;
+  if (v?.codes) setHTML(box, tfCodes(v.codes, v.title));
+  else if (v?.uri) {
+    let qr = '';
+    try { qr = qrSvg(qrEncode(v.uri), 'QR code for an authenticator app'); } catch (_) {}
+    setHTML(box, `
+      <div class="hint">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…), or type the key in. Then enter the code it shows.</div>
+      ${qr ? `<div class="qrbox">${qr}</div>` : ''}
+      <div><div class="hint">Key</div><code style="user-select:all">${esc(tfSecret(v.secret))}</code></div>
+      <form class="row" id="tfConfirm" style="gap:8px;flex-wrap:wrap">
+        <label class="field" style="flex:1;min-width:160px">Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required spellcheck="false"></label>
+        <button class="btn primary" type="submit">Turn on</button><button class="btn" type="button" data-tf="cancel">Cancel</button>
+      </form>`);
+  } else if (t.enabled) setHTML(box, `
+      ${notice('info', `<b>Two-factor login is on.</b> The dashboard and every app's login page ask for a code from your authenticator app after the password. ${t.recoveryLeft} recovery code${t.recoveryLeft === 1 ? '' : 's'} left.`)}
+      ${t.recoveryLeft <= 3 ? notice('', 'Few recovery codes are left: make new ones, so a lost authenticator app doesn\'t lock you out.') : ''}
+      <div class="hint">Lost the authenticator app and the recovery codes? Turn two-factor login off in the Homedroid app on the phone itself (Settings).</div>
+      <form class="row" id="tfManage" style="gap:8px;flex-wrap:wrap">
+        <label class="field" style="flex:1;min-width:160px">Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="13" required spellcheck="false"></label>
+        <button class="btn" type="submit" data-do="recovery">New recovery codes</button><button class="btn danger" type="submit" data-do="disable">Turn off</button>
+      </form>`);
+  else setHTML(box, `
+      <div class="hint">Ask for a code from an authenticator app after the password, at the dashboard and at every app's login page (Home Assistant, Zigbee2MQTT, Syncthing…). A stolen or guessed password alone is then not enough. Recommended when a domain points here from the internet.</div>
+      <div class="row"><button class="btn primary" type="button" data-tf="start">Set up two-factor login</button></div>`);
+  const again = () => { box._html = null; renderTwoFactor(); };
+  box.querySelectorAll('[data-tf]').forEach(b => b.onclick = async () => {
+    if (b.dataset.tf === 'start') {
+      try { tf.view = await api('twofactor/start', {local: true, method: 'POST'}); } catch (e) { return toast(e.message, true); }
+    } else tf.view = null;
+    again();
+  });
+  const confirm = $('#tfConfirm');
+  if (confirm) confirm.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await api('twofactor/confirm', {local: true, method: 'POST', body: {code: confirm.code.value}});
+      tf.view = {codes: r.recoveryCodes, title: 'Two-factor login is on. Other browsers were signed out. These are your recovery codes.'};
+      again();
+    } catch (x) { toast(x.message, true); }
+  };
+  const manage = $('#tfManage');
+  if (manage) manage.onsubmit = async e => {
+    e.preventDefault();
+    const what = e.submitter?.dataset.do;
+    try {
+      const r = await api('twofactor/' + what, {local: true, method: 'POST', body: {code: manage.code.value}});
+      if (what === 'recovery') tf.view = {codes: r.recoveryCodes, title: 'New recovery codes. The old ones no longer work.'};
+      else toast('Two-factor login is off');
+      again();
+    } catch (x) { toast(x.message, true); }
   };
 }
 

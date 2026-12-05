@@ -93,11 +93,21 @@ class SecretStore(private val prefs: SharedPreferences, private val sealer: Secr
         prefs.getString("$name.enc", null)?.let { SecretEnvelope.open(sealer, it) == null && prefs.getString(name, null) == null } == true
     }
 
-    fun put(name: String, value: String) = synchronized(LOCK) {
+    /**
+     * Stores [value] encrypted. Without a working keystore it is kept in plaintext, unless
+     * [mustEncrypt]: then nothing is stored and [Unavailable] is thrown (the two-factor secret).
+     */
+    fun put(name: String, value: String, mustEncrypt: Boolean = false) = synchronized(LOCK) {
         val sealed = seal(value)
         if (sealed != null) prefs.edit().putString("$name.enc", sealed).remove(name).apply()
+        else if (mustEncrypt && value.isNotEmpty()) throw Unavailable()
         else prefs.edit().putString(name, value).remove("$name.enc").apply()
     }
+
+    /** The keystore can't encrypt, so a secret was not stored. The dashboard shows the message. */
+    class Unavailable : IllegalStateException(
+        "This phone's keystore isn't working, so Homedroid won't store this secret: it would be unencrypted. " +
+            "Restarting the phone often fixes it.")
 
     fun remove(name: String) = synchronized(LOCK) { prefs.edit().remove(name).remove("$name.enc").apply() }
 

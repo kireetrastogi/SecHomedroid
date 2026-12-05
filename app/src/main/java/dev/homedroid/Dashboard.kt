@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -26,6 +28,7 @@ class Dashboard(private val ctx: Context) {
     private val files = FileBrowser(ctx, paths)
     private val ssh = SshAdmin(paths, alpine)
     private val auth = AuthSecurity(cfg.dashboardAuth, persist = { cfg.dashboardAuth = it })
+    private val twoFactor = TwoFactor(ctx)
     // Room for live views and downloads forwarded to other phones, which hold a thread each.
     private val http = Http(cfg.dashboardPort, threads = 32, handler = ::handle)
     // HTTPS with this phone's own certificate authority (see HttpsGateway); null if it couldn't start.
@@ -95,7 +98,7 @@ class Dashboard(private val ctx: Context) {
             if (want && have == null) {
                 val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, spec.appAuth, spec.closed, AuthSecurity.SESSION_COOKIES,
                     session = { r -> synchronized(auth) { hasSession(r) } },
-                    login = ::gateLogin, allowed = firewall::allows, tls = https?.ssl)
+                    login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows, tls = https?.ssl)
                 try {
                     gate.start()
                     gates[app.id] = gate
@@ -111,12 +114,35 @@ class Dashboard(private val ctx: Context) {
         }
     }
 
-    /** A gate's login form: the dashboard password, with the dashboard's lockout; a new session's cookie. */
-    private fun gateLogin(r: Request, password: String): Result<String> = synchronized(auth) {
-        val result = auth.password(r.client) { passwordMatches(password) }
+    /** A gate's login form: the same check as the dashboard's (see [checkLogin]); a new session's cookie. */
+    private fun gateLogin(r: Request, password: String, code: String): Result<String> = synchronized(auth) {
+        val check = checkLogin(r, password, code)
+        if (check.needCode) return Result.failure(IllegalStateException(NEED_CODE))
+        val result = check.result
         if (!result.accepted) return Result.failure(IllegalStateException(
-            if (result.retrySeconds > 0) "Too many password attempts. Try again in ${result.retrySeconds} seconds." else "Incorrect password"))
+            if (result.retrySeconds > 0) "Too many attempts. Try again in ${result.retrySeconds} seconds."
+            else if (twoFactor.enabled) "Incorrect password or code" else "Incorrect password"))
         Result.success(AuthSecurity.sessionCookie(auth.newSession(), r.secure || AuthSecurity.secureCookie(r.headers)))
+    }
+
+    private class LoginCheck(val result: AuthSecurity.Result, val needCode: Boolean = false)
+
+    /**
+     * The password and, with two-factor login on, a code, under the lockout. Only the password
+     * with no code: the right one asks for the code without counting as a failure, and without
+     * forgetting earlier wrong codes. A wrong code counts like a wrong password. The code is only
+     * checked (and so used up) once the password is right.
+     */
+    private fun checkLogin(r: Request, password: String, code: String, viewer: () -> Boolean = { false }): LoginCheck = synchronized(auth) {
+        if (twoFactor.enabled && code.isBlank()) {
+            var isViewer = false
+            val first = auth.password(r.client, final = false) { passwordMatches(password) || viewer().also { isViewer = it } }
+            return if (first.accepted && !isViewer) LoginCheck(AuthSecurity.Result(false), needCode = true) else LoginCheck(first)
+        }
+        val result = auth.password(r.client) {
+            (passwordMatches(password) && (!twoFactor.enabled || twoFactor.check(code))) || viewer()
+        }
+        LoginCheck(result)
     }
 
     /** A valid dashboard session cookie, over either transport (callers hold [auth]'s lock). */
@@ -344,6 +370,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "firewall" -> firewall.handle(r, seg.drop(1))
             seg.firstOrNull() == "ui" && seg.getOrNull(1) == "prefs" -> uiPrefs.handle(r, seg.drop(2))
             seg == listOf("https") -> httpsRoute(r, peer)
+            seg.firstOrNull() == "twofactor" -> twoFactorRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
             r.method == "GET" && seg == listOf("overview") -> Response.json(
@@ -412,23 +439,67 @@ class Dashboard(private val ctx: Context) {
 
     private fun login(r: Request): Response {
         // Read before taking the lock: a slow body must not stall every other login and session check.
-        val password = r.json(PRE_AUTH_BODY).optString("password")
-        return synchronized(auth) { loginLocked(r, password) }
+        val body = r.json(PRE_AUTH_BODY)
+        return synchronized(auth) { loginLocked(r, body.optString("password"), body.optString("code")) }
     }
 
-    private fun loginLocked(r: Request, password: String): Response {
-        // The password decides the role; both are checked under the same attempt limits.
-        var role = ViewerAccessCore.ADMIN
-        val result = auth.password(r.client) {
-            passwordMatches(password) || viewerPasswordMatches(password).also { if (it) role = ViewerAccessCore.VIEWER }
+    private fun loginLocked(r: Request, password: String, code: String): Response {
+        // The password decides the role. The viewer password is read-only and never asks for a
+        // code; the dashboard password does with two-factor login on (see [checkLogin]).
+        var viewer = false
+        val check = checkLogin(r, password, code) { viewerPasswordMatches(password).also { viewer = it } }
+        if (check.needCode) return Response.json(JSONObject().put("error", NEED_CODE).put("needCode", true), 401)
+        return when {
+            check.result.accepted -> newSession(r, if (viewer) ViewerAccessCore.VIEWER else ViewerAccessCore.ADMIN)
+            check.result.retrySeconds == 0L && twoFactor.enabled -> Response.error(401, "Incorrect password or code")
+            else -> authError(check.result)
         }
-        return if (result.accepted) newSession(r, role) else authError(result)
     }
 
-    private fun newSession(r: Request, role: String = ViewerAccessCore.ADMIN): Response {
+    // --- two-factor login (see TwoFactor) ---------------------------------------------------
+
+    /**
+     * Settings → Two-factor login. Changed only from this phone's own dashboard, as HTTPS is.
+     * Turning it on signs out every other browser (they logged in without a code); turning it
+     * off, or new recovery codes, need a code, so a stolen session cookie alone can't do either.
+     */
+    private fun twoFactorRoute(r: Request, peer: Peer?, seg: List<String>): Response {
+        fun status() = Response.json(JSONObject().put("enabled", twoFactor.enabled).put("recoveryLeft", twoFactor.recoveryLeft))
+        if (r.method == "GET" && seg.isEmpty()) return status()
+        if (r.method != "POST") return Response.error(404, "not found")
+        if (peer != null) return Response.error(403, "Change this from the phone's own dashboard")
+        val body = r.json()
+        return when (seg) {
+            listOf("start") -> {
+                if (twoFactor.enabled) return Response.error(409, "Two-factor login is already on")
+                val s = try { twoFactor.start(Build.MODEL) } catch (e: IllegalStateException) { return Response.error(409, e.message ?: "conflict") }
+                Response.json(JSONObject().put("secret", s.secret).put("uri", s.uri))
+            }
+            listOf("confirm") -> {
+                val codes = try { twoFactor.confirm(body.optString("code")) } catch (e: IllegalStateException) { return Response.error(409, e.message ?: "conflict") }
+                    ?: return Response.error(400, "That code doesn't match. Check the phone's clock and the authenticator app, and try the newest code.")
+                synchronized(auth) { auth.revokeSessions() }
+                newSession(r, body = JSONObject().put("ok", true).put("recoveryCodes", JSONArray(codes)))
+            }
+            listOf("disable"), listOf("recovery") -> synchronized(auth) {
+                if (!twoFactor.enabled) return Response.error(409, "Two-factor login is off")
+                val result = auth.password(r.client) { twoFactor.check(body.optString("code")) }
+                if (!result.accepted) {
+                    return if (result.retrySeconds > 0) authError(result) else Response.error(400, "Incorrect code")
+                }
+                if (seg == listOf("disable")) {
+                    twoFactor.disable()
+                    status()
+                } else Response.json(JSONObject().put("recoveryCodes", JSONArray(twoFactor.newRecoveryCodes())))
+            }
+            else -> Response.error(404, "not found")
+        }
+    }
+
+    private fun newSession(r: Request, role: String = ViewerAccessCore.ADMIN, body: JSONObject = JSONObject().put("ok", true)): Response {
         val token = if (role == ViewerAccessCore.VIEWER) auth.newViewerSession() else auth.newSession()
         return Response.json(
-            JSONObject().put("ok", true).put("role", role),
+            body.put("role", role),
             headers = mapOf("Set-Cookie" to AuthSecurity.sessionCookie(token, r.secure || AuthSecurity.secureCookie(r.headers))),
         )
     }
@@ -436,6 +507,8 @@ class Dashboard(private val ctx: Context) {
     private fun authorized(r: Request): Response? = synchronized(auth) {
         if (hasSession(r)) return null
         val bearer = AuthSecurity.bearer(r.headers) ?: return Response.error(401, "log in first")
+        // With two-factor login on, the password alone must not be enough, so it is no Bearer token then.
+        if (twoFactor.enabled) return Response.error(401, "With two-factor login on, log in from the dashboard; the password is not accepted as a Bearer token")
         val result = auth.password(r.client) { passwordMatches(bearer) }
         if (result.accepted) null else authError(result)
     }
@@ -1345,6 +1418,7 @@ class Dashboard(private val ctx: Context) {
     private class Core(val id: String, val name: String, val description: String, val port: Int, val service: String)
 
     companion object {
+        private const val NEED_CODE = "Enter the code from your authenticator app"
         @Volatile private var phoneInstance: Dashboard? = null
 
         /** Issue a normal session only after our own HTTP listener has started. */

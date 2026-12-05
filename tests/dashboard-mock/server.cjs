@@ -68,8 +68,18 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
   const session = req => /(?:^|;\s*)hd_session=([^;]+)/.exec(req.headers.cookie || '')?.[1];
   const authorized = req => cluster.self.sessions.has(session(req)) || req.headers.authorization === 'Bearer ' + cluster.self.password;
   const cookie = token => `hd_session=${token}; Path=/; HttpOnly; SameSite=Strict${token ? '' : '; Max-Age=0'}`;
-  const newSession = (res, role = 'admin') => { const token = F.hex(40); (role === 'viewer' ? cluster.self.viewerSessions : cluster.self.sessions).add(token); send(res, {ok: true, role}, 200, {'Set-Cookie': cookie(token)}); };
+  const newSession = (res, role = 'admin', extra = {}) => { const token = F.hex(40); (role === 'viewer' ? cluster.self.viewerSessions : cluster.self.sessions).add(token); send(res, {ok: true, role, ...extra}, 200, {'Set-Cookie': cookie(token)}); };
   const isViewer = req => cluster.self.viewerSessions.has(session(req)) && !cluster.self.sessions.has(session(req));
+  // Two-factor login (like TwoFactor + Dashboard.twoFactorRoute): the mock takes '123456' as the app's current code.
+  const MOCK_CODE = '123456';
+  const tf = {enabled: false, pending: null, recovery: []};
+  const tfCheck = code => {
+    const c = String(code ?? '').toLowerCase().replace(/[\s-]/g, '');
+    if (c === MOCK_CODE) return true;
+    const i = tf.recovery.indexOf(c); if (i < 0) return false;
+    tf.recovery.splice(i, 1); return true;
+  };
+  const tfRecovery = () => Array.from({length: 10}, () => F.hex(10).replace(/[0189]/g, 'k'));
   const job = (p, title, done, lines = F.installLines(title)) => {
     const error = F.startJob(p, title, lines, {stepMs: jobStepMs, onDone: done});
     if (error) fail(409, error); return ok;
@@ -459,8 +469,11 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
     const {body: b, raw} = await readBody(req);
     if (url.pathname === '/api/login' && method === 'POST') {
       const viewer = cluster.self.viewerPassword && b.password === cluster.self.viewerPassword;
-      if (b.password !== cluster.self.password && !viewer) fail(401, 'Wrong password');
-      return newSession(res, b.password === cluster.self.password ? 'admin' : 'viewer');
+      if (b.password !== cluster.self.password && !viewer) fail(401, tf.enabled ? 'Incorrect password or code' : 'Wrong password');
+      // As on the phone: the viewer password is read-only and never asks for a code.
+      if (!viewer && tf.enabled && !String(b.code ?? '').trim()) return send(res, {error: 'Enter the code from your authenticator app', needCode: true}, 401);
+      if (!viewer && tf.enabled && !tfCheck(b.code)) fail(401, 'Incorrect password or code');
+      return newSession(res, viewer ? 'viewer' : 'admin');
     }
     if (isViewer(req)) {
       // A viewer session: read-only GETs with secrets removed, everything else 403 (mirrors Dashboard.viewerRoute).
@@ -485,6 +498,35 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       }
       return send(res, {port: 8843, httpsOnly: !!cluster.httpsOnly, secure: false, root: F.HTTPS.root,
         server: {names: ['127.0.0.1', '192.168.1.42', 'localhost'], notAfter: Date.now() + 380 * 86400000, expired: false}});
+    }
+    if (s[0] === 'twofactor') {
+      const what = s.slice(1).join('/');
+      if (method === 'GET' && !what) return send(res, {enabled: tf.enabled, recoveryLeft: tf.recovery.length});
+      if (method !== 'POST') fail(404, 'not found');
+      if (p !== cluster.self) fail(403, "Change this from the phone's own dashboard");
+      if (what === 'start') {
+        if (tf.enabled) fail(409, 'Two-factor login is already on');
+        tf.pending = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+        return send(res, {secret: tf.pending, uri: `otpauth://totp/Homedroid:Demo%20phone?secret=${tf.pending}&issuer=Homedroid&algorithm=SHA1&digits=6&period=30`});
+      }
+      if (what === 'confirm') {
+        if (tf.enabled) fail(409, 'Two-factor login is already on');
+        if (!tf.pending) fail(409, 'Start setting up two-factor login first');
+        if (String(b.code ?? '').replace(/\s/g, '') !== MOCK_CODE) fail(400, "That code doesn't match. Check the phone's clock and the authenticator app, and try the newest code.");
+        const codes = tfRecovery().map(c => `${c.slice(0, 5)}-${c.slice(5)}`);
+        Object.assign(tf, {enabled: true, pending: null, recovery: codes.map(c => c.replace('-', ''))});
+        cluster.self.sessions.clear(); // other browsers logged in without a code
+        return newSession(res, 'admin', {recoveryCodes: codes});
+      }
+      if (what === 'disable' || what === 'recovery') {
+        if (!tf.enabled) fail(409, 'Two-factor login is off');
+        if (!tfCheck(b.code)) fail(400, 'Incorrect code');
+        if (what === 'disable') { Object.assign(tf, {enabled: false, recovery: []}); return send(res, {enabled: false, recoveryLeft: 0}); }
+        const codes = tfRecovery().map(c => `${c.slice(0, 5)}-${c.slice(5)}`);
+        tf.recovery = codes.map(c => c.replace('-', ''));
+        return send(res, {recoveryCodes: codes});
+      }
+      fail(404, 'not found');
     }
     if (action === 'ui/prefs') {
       // Dashboard customization, as the phone stores it. MOCK_NO_PREFS=1 behaves like an older phone without the endpoint.

@@ -346,6 +346,16 @@
     <string name="settings_viewer_password_same">Debe ser distinta de la contraseña del panel</string>
     <string name="settings_viewer_password_remove">Quitar contraseña de solo lectura</string>
     <string name="settings_viewer_password_remove_body">Detiene el acceso de solo lectura y cierra la sesión de los lectores</string>
+    <string name="settings_two_factor">Inicio de sesión en dos pasos</string>
+    <string name="settings_two_factor_off">Desactivado. Configúralo en Ajustes del panel</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="one">Activado · %1$d código de recuperación restante</item>
+        <item quantity="other">Activado · %1$d códigos de recuperación restantes</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">¿Desactivar el inicio de sesión en dos pasos?</string>
+    <string name="settings_two_factor_off_body">El acceso al panel y a las apps volverá a pedir solo la contraseña. Úsalo si perdiste la app de autenticación y los códigos de recuperación; puedes configurarlo de nuevo en el panel.</string>
+    <string name="settings_two_factor_turn_off">Desactivar</string>
+    <string name="settings_two_factor_turned_off">Inicio de sesión en dos pasos desactivado</string>
     <string name="settings_viewer_password_remove_sheet_body">Se cierra la sesión de los lectores y la contraseña de solo lectura deja de funcionar.</string>
     <string name="settings_viewer_password_removed">Contraseña de solo lectura eliminada</string>
     <string name="settings_password_viewer_clash">Debe ser distinta de la contraseña de solo lectura</string>

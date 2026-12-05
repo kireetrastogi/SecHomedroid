@@ -343,6 +343,15 @@
     <string name="settings_viewer_password_same">必須與控制台密碼不同</string>
     <string name="settings_viewer_password_remove">移除檢視密碼</string>
     <string name="settings_viewer_password_remove_body">停止唯讀存取並登出檢視者</string>
+    <string name="settings_two_factor">兩步驟登入</string>
+    <string name="settings_two_factor_off">已關閉。請在控制台的「設定」中設定</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="other">已開啟 · 剩餘 %1$d 組復原碼</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">要關閉兩步驟登入嗎？</string>
+    <string name="settings_two_factor_off_body">登入控制台與應用程式將再次只需要密碼。如果你遺失了驗證器應用程式和復原碼，請使用此選項；之後可在控制台重新設定。</string>
+    <string name="settings_two_factor_turn_off">關閉</string>
+    <string name="settings_two_factor_turned_off">兩步驟登入已關閉</string>
     <string name="settings_viewer_password_remove_sheet_body">檢視者會登出，且檢視密碼將失效。</string>
     <string name="settings_viewer_password_removed">檢視密碼已移除</string>
     <string name="settings_password_viewer_clash">必須與檢視密碼不同</string>

@@ -729,7 +729,7 @@ default and appears as available only when the phone reports an emitter; otherwi
 no IR emitter. It uses only Android's `ConsumerIrManager` (the normal `TRANSMIT_IR` permission): no root, and no network
 calls of its own. The dashboard's **IR blaster** page shows the emitter's carrier frequencies, sends a test code and
 shows a Home Assistant snippet. From scripts and Home Assistant, `POST /api/ir/transmit` with
-`Authorization: Bearer <dashboard password>` and either `{"frequency": 38000, "pattern": [9000, 4500, 560, 560]}`
+`Authorization: Bearer <dashboard password>` (not while two-factor login is on) and either `{"frequency": 38000, "pattern": [9000, 4500, 560, 560]}`
 (microseconds, alternating on and off, starting with on) or `{"pronto": "0000 006D …"}` (a learned Pronto hex code).
 `GET /api/ir` reports availability and the frequency ranges. Requests are checked strictly (frequency inside the
 emitter's ranges, or 30–60 kHz if it does not report any; 1 to 1024 values of 1 to 1,000,000 microseconds; at most 2 seconds in
@@ -789,6 +789,15 @@ use one of its HTTPS options and keep the raw dashboard port off the public inte
   one in the Homedroid app) and the steps to trust it on each system, and can send browsers on the
   network from `8800` to HTTPS. The login gates for Syncthing, AdGuard Home, Stalwart and Home
   Assistant answer over HTTPS too.
+
+### Two-factor login
+
+**Settings → Two-factor login** asks for a code from an authenticator app (TOTP) after the password,
+at the dashboard and at every app's login page. Turning it on signs out other browsers and shows ten
+single-use recovery codes once. Wrong codes count toward the same lockout as wrong passwords. While it
+is on, the dashboard password is not accepted as a Bearer token (scripts for Wake-on-LAN or the IR
+blaster stop working until it is off), and the viewer password still works without a code. Lost the
+app and the codes: turn it off in the Homedroid app on the phone (Settings).
 
 ## How it works
 

@@ -28,6 +28,18 @@ class AuthSecurityTest {
         assertTrue("the panel is not locked out", auth.password("panel") { true }.accepted)
     }
 
+    @Test fun theRightPasswordAloneDoesNotWipeWrongCodes() {
+        val auth = AuthSecurity()
+        // Two-factor on: the password step succeeds, the code step fails, over and over.
+        repeat(4) {
+            assertTrue(auth.password("peer", final = false) { true }.accepted)
+            assertEquals(0L, auth.password("peer") { false }.retrySeconds)
+        }
+        assertTrue(auth.password("peer", final = false) { true }.accepted)
+        assertEquals("the fifth wrong code locks, however often the password was right", 900L, auth.password("peer") { false }.retrySeconds)
+        assertFalse("and the password step is refused too", auth.password("peer", final = false) { true }.accepted)
+    }
+
     @Test fun rotatingAddressesCannotBypassAccountBudget() {
         val auth = AuthSecurity()
         repeat(49) { assertEquals(0L, auth.password("peer$it") { false }.retrySeconds) }

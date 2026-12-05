@@ -359,6 +359,20 @@
     <string name="settings_viewer_password_same">يجب أن تختلف عن كلمة مرور لوحة التحكم</string>
     <string name="settings_viewer_password_remove">إزالة كلمة مرور المشاهدة</string>
     <string name="settings_viewer_password_remove_body">إيقاف وصول القراءة فقط وتسجيل خروج المشاهدين</string>
+    <string name="settings_two_factor">تسجيل الدخول بخطوتين</string>
+    <string name="settings_two_factor_off">متوقف. اضبطه من إعدادات لوحة التحكم</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="zero">مفعّل · %1$d رموز استرداد متبقية</item>
+        <item quantity="one">مفعّل · %1$d رمز استرداد متبقٍ</item>
+        <item quantity="two">مفعّل · %1$d رمزا استرداد متبقيان</item>
+        <item quantity="few">مفعّل · %1$d رموز استرداد متبقية</item>
+        <item quantity="many">مفعّل · %1$d رمز استرداد متبقٍ</item>
+        <item quantity="other">مفعّل · %1$d رمز استرداد متبقٍ</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">إيقاف تسجيل الدخول بخطوتين؟</string>
+    <string name="settings_two_factor_off_body">سيطلب الدخول إلى لوحة التحكم والتطبيقات كلمة المرور فقط من جديد. استخدم هذا إذا فقدت تطبيق المصادقة ورموز الاسترداد؛ يمكنك إعداده مجددًا من لوحة التحكم.</string>
+    <string name="settings_two_factor_turn_off">إيقاف</string>
+    <string name="settings_two_factor_turned_off">تم إيقاف تسجيل الدخول بخطوتين</string>
     <string name="settings_viewer_password_remove_sheet_body">يُسجَّل خروج المشاهدين وتتوقف كلمة مرور المشاهدة عن العمل.</string>
     <string name="settings_viewer_password_removed">تمت إزالة كلمة مرور المشاهدة</string>
     <string name="settings_password_viewer_clash">يجب أن تختلف عن كلمة مرور المشاهدة</string>
