@@ -93,8 +93,11 @@ object GateCore {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
-    /** A self-contained page (no scripts, no outside resources) with the login form. */
-    fun loginPage(app: String, next: String, error: String?): String = """<!doctype html>
+    private const val CODE_FIELD = """<label>Code from your authenticator app <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="13" style="width:100%;box-sizing:border-box"></label>
+<p>Or one of your recovery codes.</p>"""
+
+    /** A self-contained page (no scripts, no outside resources) with the login form; [askCode] with two-factor login on. */
+    fun loginPage(app: String, next: String, error: String?, askCode: Boolean = false): String = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>${esc(app)} · Homedroid</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:Canvas;color:CanvasText}
@@ -105,6 +108,7 @@ input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #
 ${if (error != null) "<p class=\"bad\" role=\"alert\">${esc(error)}</p>" else ""}
 <input type="hidden" name="next" value="${esc(next)}">
 <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus style="width:100%;box-sizing:border-box"></label>
+${if (askCode) CODE_FIELD else ""}
 <button type="submit">Log in</button></form></body></html>"""
 }
 
@@ -123,7 +127,10 @@ class AppGate(
     private val open: List<String>,
     private val cookieNames: Collection<String>,
     private val session: (Request) -> Boolean,
-    private val login: (Request, String) -> Result<String>,
+    /** The password and the two-factor code (empty when off): a session cookie, or why not. */
+    private val login: (Request, String, String) -> Result<String>,
+    /** Two-factor login is on: the form asks for a code. */
+    private val askCode: () -> Boolean = { false },
     /** The dashboard firewall: a gate login gives a dashboard session, so its rules apply here too. */
     private val allowed: (Request) -> Boolean = { true },
     bindAddress: InetAddress? = null,
@@ -144,16 +151,16 @@ class AppGate(
 
     private fun handle(r: Request): Response = if (!allowed(r)) Response.error(403, "This address is blocked by the dashboard firewall")
     else when (GateCore.decide(r.method, r.path, r.headers["accept"], session(r), open)) {
-        GateCore.Action.LOGIN_PAGE -> html(200, GateCore.loginPage(name, GateCore.safeNext(r.query["next"]), null))
+        GateCore.Action.LOGIN_PAGE -> html(200, GateCore.loginPage(name, GateCore.safeNext(r.query["next"]), null, askCode()))
         GateCore.Action.LOGIN_POST -> {
             // A form on another site can't log anyone in here.
             if (r.headers["sec-fetch-site"] == "cross-site") Response.error(403, "Log in from this page")
             else {
                 val form = GateCore.parseForm(if (r.length in 1..8192) String(r.body) else "")
                 val next = GateCore.safeNext(form["next"])
-                login(r, form["password"].orEmpty()).fold(
+                login(r, form["password"].orEmpty(), form["code"].orEmpty()).fold(
                     { cookie -> Response(303, ByteArray(0), "text/plain", mapOf("Location" to next, "Set-Cookie" to cookie)) },
-                    { e -> html(401, GateCore.loginPage(name, next, e.message ?: "Incorrect password")) },
+                    { e -> html(401, GateCore.loginPage(name, next, e.message ?: "Incorrect password", askCode())) },
                 )
             }
         }

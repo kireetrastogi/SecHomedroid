@@ -27,6 +27,7 @@ object NotifyCore {
         EventType("service.crashloop", "A service keeps crashing", Severity.WARN, dedupeMinutes = 60),
         EventType("auth.lockout", "Dashboard login locked after wrong passwords", Severity.CRITICAL, security = true, dedupeMinutes = 15),
         EventType("auth.login", "Dashboard login from a new address", Severity.INFO, security = true, dedupeMinutes = 7 * 24 * 60),
+        EventType("auth.twofactor", "Two-factor login was turned on or off", Severity.WARN, security = true, dedupeMinutes = 0),
         EventType("token.created", "An API token was made", Severity.WARN, security = true, dedupeMinutes = 0),
         EventType("token.revoked", "An API token was revoked", Severity.INFO, security = true, dedupeMinutes = 0),
         EventType("device.paired", "A computer or phone was paired", Severity.WARN, security = true, dedupeMinutes = 0),

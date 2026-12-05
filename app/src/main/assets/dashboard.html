@@ -1141,6 +1141,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
     <div class="brand"><img src="/favicon.svg" alt="">Homedroid</div>
     <div class="muted">Enter the dashboard password shown in the Homedroid app on your phone.</div>
     <label class="field">Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <label class="field hidden" id="loginCodeField">Code from your authenticator app<input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="13" spellcheck="false"><span class="hint">Or one of your recovery codes.</span></label>
     <div id="loginError" class="hint" style="color:var(--bad)"></div>
     <button class="btn primary" type="submit" style="height:38px">Log in</button>
   </form>
@@ -1436,6 +1437,8 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       </div>
       <h2>Secure connection (HTTPS)</h2>
       <div class="card pad ipcam-stack" id="httpsBox"><div class="skeleton" style="width:40%"></div></div>
+      <h2>Two-factor login</h2>
+      <div class="card pad ipcam-stack" id="twoFactorBox"><div class="skeleton" style="width:40%"></div></div>
       <h2>Appearance</h2>
       <div class="card pad ipcam-stack" id="appearanceBox">
         <div class="row"><div class="grow"><div style="font-weight:600" data-appear-summary>Theme, layout and fonts</div><div class="hint">Layouts, 13 themes, fonts, widgets and OLED burn-in care. Saved on this phone, so every browser gets the same look.</div></div>
@@ -1788,7 +1791,7 @@ async function api(path, {method = 'GET', body, local = false, at} = {}) {
   });
   if (res.status === 401 && path !== 'login') { showLogin(); throw new Error('Log in first'); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), {status: res.status});
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), {status: res.status, data});
   return data;
 }
 function toast(msg, bad = false) {
@@ -2302,8 +2305,15 @@ function showApp() {
 $('#loginForm').onsubmit = async e => {
   e.preventDefault();
   const btn = e.submitter; if (btn) btn.disabled = true;
-  try { await api('login', {method: 'POST', body: {password: $('#password').value}}); $('#password').value = ''; $('#loginError').textContent = ''; showApp(); }
-  catch (err) { $('#loginError').textContent = err.message; }
+  try {
+    await api('login', {method: 'POST', body: {password: $('#password').value, code: $('#loginCode').value}});
+    $('#password').value = ''; $('#loginCode').value = ''; $('#loginError').textContent = '';
+    $('#loginCodeField').classList.add('hidden'); showApp();
+  } catch (err) {
+    // Two-factor login: the right password asks for the code next.
+    if (err.data?.needCode) { $('#loginCodeField').classList.remove('hidden'); $('#loginCode').focus(); }
+    $('#loginError').textContent = err.message;
+  }
   finally { if (btn) btn.disabled = false; }
 };
 
@@ -7626,6 +7636,7 @@ async function renderSettings() {
   renderUpdate();
   renderApiTokens();
   renderHttps();
+  renderTwoFactor();
   if (settingsLoaded) return;
   try {
     const data = await api('settings');
@@ -7743,6 +7754,75 @@ async function renderHttps() {
     try { await api('https', {local: true, method: 'POST', body: {httpsOnly: e.target.checked}}); toast(e.target.checked ? 'HTTPS only is on' : 'HTTPS only is off'); }
     catch (x) { e.target.checked = !e.target.checked; toast(x.message, true); }
     box._html = null; renderHttps();
+  };
+}
+
+// ---- Two-factor login ------------------------------------------------------------------
+// A code from an authenticator app after the password, for the dashboard and every app's login
+// gate. view: the setup being confirmed ({secret, uri}) or recovery codes to show once ({codes}).
+const tf = {view: null};
+function tfCodes(codes, title) {
+  return `${notice('info', `<b>${esc(title)}</b> Each works once, in place of a code from the app. Save them somewhere safe now: they aren't shown again.`)}
+    <pre class="mono" style="margin:0;user-select:all">${codes.map(esc).join('\n')}</pre>
+    <div class="row"><button class="btn primary" type="button" data-tf="done">I've saved them</button></div>`;
+}
+function tfSecret(s) { return s.replace(/(.{4})/g, '$1 ').trim(); }
+async function renderTwoFactor() {
+  const box = $('#twoFactorBox');
+  if (!box) return;
+  let t;
+  try { t = await api('twofactor', {local: true}); }
+  catch (e) { return setHTML(box, notice('bad', esc(e.message))); }
+  const v = tf.view;
+  if (v?.codes) setHTML(box, tfCodes(v.codes, v.title));
+  else if (v?.uri) {
+    let qr = '';
+    try { qr = qrSvg(qrEncode(v.uri), 'QR code for an authenticator app'); } catch (_) {}
+    setHTML(box, `
+      <div class="hint">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden, Aegis…), or type the key in. Then enter the code it shows.</div>
+      ${qr ? `<div class="qrbox">${qr}</div>` : ''}
+      <div><div class="hint">Key</div><code style="user-select:all">${esc(tfSecret(v.secret))}</code></div>
+      <form class="row" id="tfConfirm" style="gap:8px;flex-wrap:wrap">
+        <label class="field" style="flex:1;min-width:160px">Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required spellcheck="false"></label>
+        <button class="btn primary" type="submit">Turn on</button><button class="btn" type="button" data-tf="cancel">Cancel</button>
+      </form>`);
+  } else if (t.enabled) setHTML(box, `
+      ${notice('info', `<b>Two-factor login is on.</b> The dashboard and every app's login page ask for a code from your authenticator app after the password. ${t.recoveryLeft} recovery code${t.recoveryLeft === 1 ? '' : 's'} left.`)}
+      ${t.recoveryLeft <= 3 ? notice('', 'Few recovery codes are left: make new ones, so a lost authenticator app doesn\'t lock you out.') : ''}
+      <div class="hint">Lost the authenticator app and the recovery codes? Turn two-factor login off in the Homedroid app on the phone itself (Settings).</div>
+      <form class="row" id="tfManage" style="gap:8px;flex-wrap:wrap">
+        <label class="field" style="flex:1;min-width:160px">Code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="13" required spellcheck="false"></label>
+        <button class="btn" type="submit" data-do="recovery">New recovery codes</button><button class="btn danger" type="submit" data-do="disable">Turn off</button>
+      </form>`);
+  else setHTML(box, `
+      <div class="hint">Ask for a code from an authenticator app after the password, at the dashboard and at every app's login page (Home Assistant, Zigbee2MQTT, Syncthing…). A stolen or guessed password alone is then not enough. Recommended when a domain points here from the internet.</div>
+      <div class="row"><button class="btn primary" type="button" data-tf="start">Set up two-factor login</button></div>`);
+  const again = () => { box._html = null; renderTwoFactor(); };
+  box.querySelectorAll('[data-tf]').forEach(b => b.onclick = async () => {
+    if (b.dataset.tf === 'start') {
+      try { tf.view = await api('twofactor/start', {local: true, method: 'POST'}); } catch (e) { return toast(e.message, true); }
+    } else tf.view = null;
+    again();
+  });
+  const confirm = $('#tfConfirm');
+  if (confirm) confirm.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      const r = await api('twofactor/confirm', {local: true, method: 'POST', body: {code: confirm.code.value}});
+      tf.view = {codes: r.recoveryCodes, title: 'Two-factor login is on. Other browsers were signed out. These are your recovery codes.'};
+      again();
+    } catch (x) { toast(x.message, true); }
+  };
+  const manage = $('#tfManage');
+  if (manage) manage.onsubmit = async e => {
+    e.preventDefault();
+    const what = e.submitter?.dataset.do;
+    try {
+      const r = await api('twofactor/' + what, {local: true, method: 'POST', body: {code: manage.code.value}});
+      if (what === 'recovery') tf.view = {codes: r.recoveryCodes, title: 'New recovery codes. The old ones no longer work.'};
+      else toast('Two-factor login is off');
+      again();
+    } catch (x) { toast(x.message, true); }
   };
 }
 

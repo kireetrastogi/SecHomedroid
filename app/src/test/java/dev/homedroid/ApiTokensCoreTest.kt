@@ -46,6 +46,11 @@ class ApiTokensCoreTest {
         assertFalse("a shell is not reading", ApiTokensCore.allows(read, "GET", "/api/terminal"))
         assertFalse(ApiTokensCore.allows(read, "GET", "/api/nodes/abc/terminal"))
         assertTrue(ApiTokensCore.allows(admin, "POST", "/api/services/jellyfin/restart"))
+        for (t in listOf(read, admin)) {
+            assertFalse("two-factor login only from a browser", ApiTokensCore.allows(t, "POST", "/api/twofactor/disable"))
+            assertFalse(ApiTokensCore.allows(t, "GET", "/api/twofactor"))
+            assertFalse(ApiTokensCore.allows(t, "POST", "/api/twofactor/start"))
+        }
         assertTrue(ApiTokensCore.allows(admin, "GET", "/api/terminal"))
         for (t in listOf(read, admin)) {
             assertFalse("tokens can't manage tokens", ApiTokensCore.allows(t, "GET", "/api/tokens"))

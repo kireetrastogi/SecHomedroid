@@ -356,3 +356,35 @@ test('Vaultwarden setup guide renders all steps and module card shows Setup guid
   assert.doesNotMatch(card, />.*Open</);
   assert.match(modCtx.exports.modCard(jfApp), />.*Open</);
 });
+test('two-factor login in Settings: off, setting up, on with few recovery codes, and codes shown once', async () => {
+  const start = script.indexOf('// ---- Two-factor login');
+  const box = {innerHTML: '', querySelectorAll: () => []};
+  let status = {enabled: false, recoveryLeft: 0};
+  const ctx = vm.createContext({
+    $: s => s === '#twoFactorBox' ? box : null, setHTML: (el, h) => { el.innerHTML = h; },
+    api: async path => { assert.equal(path, 'twofactor'); return status; },
+    esc: s => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;'), toast() {},
+    notice: (kind, text) => `<div class="notice ${kind}">${text}</div>`,
+    qrEncode: text => ({text}), qrSvg: (qr, label) => `<svg aria-label="${label}">${qr.text}</svg>`,
+  });
+  vm.runInContext(script.slice(start, script.indexOf('// ---- App updates', start)), ctx);
+  await vm.runInContext('renderTwoFactor()', ctx);
+  assert.match(box.innerHTML, /Set up two-factor login/);
+  vm.runInContext(`tf.view = {secret: 'GEZDGNBVGY3TQOJQ', uri: 'otpauth://totp/Homedroid:x?secret=GEZDGNBVGY3TQOJQ'}`, ctx);
+  await vm.runInContext('renderTwoFactor()', ctx);
+  assert.match(box.innerHTML, /<svg aria-label="QR code for an authenticator app">otpauth:\/\/totp\//);
+  assert.match(box.innerHTML, /GEZD GNBV GY3T QOJQ/, 'the key in groups of four, to type in');
+  assert.match(box.innerHTML, /id="tfConfirm"[\s\S]*autocomplete="one-time-code"/);
+  vm.runInContext(`tf.view = null`, ctx);
+  status = {enabled: true, recoveryLeft: 2};
+  await vm.runInContext('renderTwoFactor()', ctx);
+  assert.match(box.innerHTML, /Two-factor login is on/);
+  assert.match(box.innerHTML, /2 recovery codes left/);
+  assert.match(box.innerHTML, /Few recovery codes are left/);
+  assert.match(box.innerHTML, /in the Homedroid app on the phone itself/, 'how to get back in without the app or codes');
+  assert.match(box.innerHTML, /data-do="disable"/);
+  vm.runInContext(`tf.view = {codes: ['k7q2m-x9fbd', '<b>'], title: 'New recovery codes.'}`, ctx);
+  await vm.runInContext('renderTwoFactor()', ctx);
+  assert.match(box.innerHTML, /k7q2m-x9fbd\n&lt;b>/);
+  assert.match(box.innerHTML, /aren't shown again/);
+});

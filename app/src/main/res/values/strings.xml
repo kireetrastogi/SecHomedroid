@@ -234,6 +234,17 @@
     <string name="settings_access">Access</string>
     <string name="settings_dashboard_password">Dashboard password</string>
     <string name="settings_dashboard_password_body">Change it and sign out browsers</string>
+    <!-- Two-factor login for the dashboard and app login pages (TwoFactor) -->
+    <string name="settings_two_factor">Two-factor login</string>
+    <string name="settings_two_factor_off">Off. Set it up in the dashboard\'s Settings</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="one">On · %1$d recovery code left</item>
+        <item quantity="other">On · %1$d recovery codes left</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">Turn off two-factor login?</string>
+    <string name="settings_two_factor_off_body">Logins to the dashboard and apps will need only the password again. Use this if you lost your authenticator app and recovery codes; you can set it up again in the dashboard.</string>
+    <string name="settings_two_factor_turn_off">Turn off</string>
+    <string name="settings_two_factor_turned_off">Two-factor login is off</string>
     <string name="settings_ssh_keys">SSH public keys</string>
     <string name="settings_ssh_keys_body">Choose who can connect to this phone</string>
     <string name="settings_terminal">Terminal &amp; access history</string>

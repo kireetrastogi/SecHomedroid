@@ -225,6 +225,18 @@
     <string name="settings_access">Acesso</string>
     <string name="settings_dashboard_password">Senha do painel</string>
     <string name="settings_dashboard_password_body">Altere e encerre a sessão dos navegadores</string>
+    <!-- Two-factor login for the dashboard and app login pages (TwoFactor) -->
+    <string name="settings_two_factor">Login em duas etapas</string>
+    <string name="settings_two_factor_off">Desativado. Configure nas Configurações do painel</string>
+    <plurals name="settings_two_factor_on">
+        <item quantity="one">Ativado · %1$d código de recuperação restante</item>
+        <item quantity="many">Ativado · %1$d códigos de recuperação restantes</item>
+        <item quantity="other">Ativado · %1$d códigos de recuperação restantes</item>
+    </plurals>
+    <string name="settings_two_factor_off_title">Desativar o login em duas etapas?</string>
+    <string name="settings_two_factor_off_body">O acesso ao painel e aos apps voltará a pedir só a senha. Use isto se você perdeu o app autenticador e os códigos de recuperação; dá para ativar de novo no painel.</string>
+    <string name="settings_two_factor_turn_off">Desativar</string>
+    <string name="settings_two_factor_turned_off">Login em duas etapas desativado</string>
     <string name="settings_ssh_keys">Chaves públicas SSH</string>
     <string name="settings_ssh_keys_body">Escolha quem pode se conectar a este celular</string>
     <string name="settings_terminal">Terminal e histórico de acesso</string>

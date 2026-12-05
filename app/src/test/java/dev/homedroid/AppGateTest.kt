@@ -37,7 +37,7 @@ class AppGateTest {
         }.apply { isDaemon = true }.start()
         gate = AppGate("Syncthing", 0, app.localPort, listOf("/.well-known/"), listOf("homedroid_session"),
             session = { it.cookie("homedroid_session") == "good" },
-            login = { _, pw -> if (pw == "right") Result.success("homedroid_session=good; Path=/; HttpOnly; SameSite=Strict") else Result.failure(Exception("Incorrect password")) },
+            login = { _, pw, _ -> if (pw == "right") Result.success("homedroid_session=good; Path=/; HttpOnly; SameSite=Strict") else Result.failure(Exception("Incorrect password")) },
             allowed = { !blocked },
             bindAddress = InetAddress.getLoopbackAddress(),
             tls = TlsCore.sslContext(TlsCore.ServerKeys(arrayOf(serverCert, authority.intermediate), serverKey.private)))

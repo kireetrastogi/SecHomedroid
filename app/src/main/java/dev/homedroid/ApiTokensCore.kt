@@ -95,7 +95,8 @@ object ApiTokensCore {
      * leaked token can't make more; a read token can't open a terminal, which upgrades a GET.
      */
     fun allows(token: Token, method: String, path: String): Boolean {
-        if (path == "/api/tokens" || path.startsWith("/api/tokens/")) return false
+        // Tokens and two-factor login are managed only from a logged-in browser.
+        for (own in listOf("/api/tokens", "/api/twofactor")) if (path == own || path.startsWith("$own/")) return false
         if (token.scope == "admin") return true
         val terminal = path == "/api/terminal" || path.startsWith("/api/nodes/") && path.endsWith("/terminal")
         return method in setOf("GET", "HEAD") && !terminal

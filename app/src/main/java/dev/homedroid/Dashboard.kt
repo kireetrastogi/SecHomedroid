@@ -1,6 +1,8 @@
 package dev.homedroid
 
 import android.content.Context
+import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
@@ -23,6 +25,7 @@ class Dashboard(private val ctx: Context) {
     private val files = FileBrowser(ctx, paths)
     private val ssh = SshAdmin(paths, alpine)
     private val auth = AuthSecurity(cfg.dashboardAuth, persist = { cfg.dashboardAuth = it })
+    private val twoFactor = TwoFactor(ctx)
     // Room for live views and downloads forwarded to other phones, which hold a thread each.
     // The Cloudflare tunnel targets this port and names visitors in Cf-Connecting-Ip.
     private val http = Http(cfg.dashboardPort, threads = 32, trustForwarded = true, handler = ::handle)
@@ -104,7 +107,7 @@ class Dashboard(private val ctx: Context) {
             if (want && have == null) {
                 val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, AuthSecurity.SESSION_COOKIES,
                     session = { r -> synchronized(auth) { hasSession(r) } },
-                    login = ::gateLogin, allowed = firewall::allows, tls = https?.ssl)
+                    login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows, tls = https?.ssl)
                 try {
                     gate.start()
                     gates[app.id] = gate
@@ -132,13 +135,34 @@ class Dashboard(private val ctx: Context) {
         if (want && !lock.isHeld) lock.acquire() else if (!want && lock.isHeld) lock.release()
     }
 
-    /** A gate's login form: the dashboard password, with the dashboard's lockout; a new session's cookie. */
-    private fun gateLogin(r: Request, password: String): Result<String> = synchronized(auth) {
-        val result = auth.password(r.client) { passwordMatches(password) }
-        noteLogin(r, result)
+    /** A gate's login form: the same check as the dashboard's (see [checkLogin]); a new session's cookie. */
+    private fun gateLogin(r: Request, password: String, code: String): Result<String> = synchronized(auth) {
+        val check = checkLogin(r, password, code)
+        if (check.needCode) return Result.failure(IllegalStateException(NEED_CODE))
+        val result = check.result
         if (!result.accepted) return Result.failure(IllegalStateException(
-            if (result.retrySeconds > 0) "Too many password attempts. Try again in ${result.retrySeconds} seconds." else "Incorrect password"))
+            if (result.retrySeconds > 0) "Too many attempts. Try again in ${result.retrySeconds} seconds."
+            else if (twoFactor.enabled) "Incorrect password or code" else "Incorrect password"))
         Result.success(AuthSecurity.sessionCookie(auth.newSession(), r.secure || AuthSecurity.secureCookie(r.headers)))
+    }
+
+    private class LoginCheck(val result: AuthSecurity.Result, val needCode: Boolean = false)
+
+    /**
+     * The password and, with two-factor login on, a code, under the lockout. Only the password
+     * with no code: the right one asks for the code without counting as a failure, and without
+     * forgetting earlier wrong codes. A wrong code counts like a wrong password. The code is only
+     * checked (and so used up) once the password is right.
+     */
+    private fun checkLogin(r: Request, password: String, code: String): LoginCheck = synchronized(auth) {
+        if (twoFactor.enabled && code.isBlank()) {
+            val first = auth.password(r.client, final = false) { passwordMatches(password) }
+            if (!first.accepted) noteLogin(r, first)
+            return if (first.accepted) LoginCheck(AuthSecurity.Result(false), needCode = true) else LoginCheck(first)
+        }
+        val result = auth.password(r.client) { passwordMatches(password) && twoFactor.check(code) }
+        noteLogin(r, result)
+        LoginCheck(result)
     }
 
     /** A valid dashboard session cookie, over either transport (callers hold [auth]'s lock). */
@@ -353,6 +377,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "tokens" -> tokensRoute(r, seg.drop(1).filter { it.isNotEmpty() }, peer)
             seg.firstOrNull() == "notify" -> notifier.handle(r, seg.drop(1).filter { it.isNotEmpty() })
             seg == listOf("https") -> httpsRoute(r, peer)
+            seg.firstOrNull() == "twofactor" -> twoFactorRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
             r.method == "GET" && seg == listOf("overview") -> Response.json(
@@ -420,16 +445,61 @@ class Dashboard(private val ctx: Context) {
     }
 
     private fun login(r: Request): Response = synchronized(auth) {
-        val password = r.json().optString("password")
-        val result = auth.password(r.client) { passwordMatches(password) }
-        noteLogin(r, result)
-        if (result.accepted) newSession(r) else authError(result)
+        val body = r.json()
+        val check = checkLogin(r, body.optString("password"), body.optString("code"))
+        if (check.needCode) return Response.json(JSONObject().put("error", NEED_CODE).put("needCode", true), 401)
+        if (check.result.accepted) newSession(r)
+        else if (check.result.retrySeconds == 0L && twoFactor.enabled) Response.error(401, "Incorrect password or code")
+        else authError(check.result)
     }
 
-    private fun newSession(r: Request): Response {
+    // --- two-factor login (see TwoFactor) ---------------------------------------------------
+
+    /**
+     * Settings → Two-factor login. Changed only from this phone's own dashboard, as HTTPS is.
+     * Turning it on signs out every other browser (they logged in without a code); turning it
+     * off, or new recovery codes, need a code, so a stolen session cookie alone can't do either.
+     */
+    private fun twoFactorRoute(r: Request, peer: Peer?, seg: List<String>): Response {
+        fun status() = Response.json(JSONObject().put("enabled", twoFactor.enabled).put("recoveryLeft", twoFactor.recoveryLeft))
+        if (r.method == "GET" && seg.isEmpty()) return status()
+        if (r.method != "POST") return Response.error(404, "not found")
+        if (peer != null) return Response.error(403, "Change this from the phone's own dashboard")
+        val body = r.json()
+        return when (seg) {
+            listOf("start") -> {
+                if (twoFactor.enabled) return Response.error(409, "Two-factor login is already on")
+                val s = twoFactor.start(Build.MODEL)
+                Response.json(JSONObject().put("secret", s.secret).put("uri", s.uri))
+            }
+            listOf("confirm") -> {
+                val codes = try { twoFactor.confirm(body.optString("code")) } catch (e: IllegalStateException) { return Response.error(409, e.message ?: "conflict") }
+                    ?: return Response.error(400, "That code doesn't match. Check the phone's clock and the authenticator app, and try the newest code.")
+                synchronized(auth) { auth.revokeSessions() }
+                Events.emit("auth.twofactor", "Two-factor login is on", "Logins to the dashboard and apps now need a code. Other browsers were signed out.", r.client)
+                newSession(r, JSONObject().put("ok", true).put("recoveryCodes", JSONArray(codes)))
+            }
+            listOf("disable"), listOf("recovery") -> synchronized(auth) {
+                if (!twoFactor.enabled) return Response.error(409, "Two-factor login is off")
+                val result = auth.password(r.client) { twoFactor.check(body.optString("code")) }
+                if (!result.accepted) {
+                    noteLogin(r, result)
+                    return if (result.retrySeconds > 0) authError(result) else Response.error(400, "Incorrect code")
+                }
+                if (seg == listOf("disable")) {
+                    twoFactor.disable()
+                    Events.emit("auth.twofactor", "Two-factor login is off", "Logins to the dashboard and apps need only the password again.", r.client)
+                    status()
+                } else Response.json(JSONObject().put("recoveryCodes", JSONArray(twoFactor.newRecoveryCodes())))
+            }
+            else -> Response.error(404, "not found")
+        }
+    }
+
+    private fun newSession(r: Request, body: JSONObject = JSONObject().put("ok", true)): Response {
         val token = auth.newSession()
         return Response.json(
-            JSONObject().put("ok", true),
+            body,
             headers = mapOf("Set-Cookie" to AuthSecurity.sessionCookie(token, r.secure || AuthSecurity.secureCookie(r.headers))),
         )
     }
@@ -450,7 +520,7 @@ class Dashboard(private val ctx: Context) {
         if (result.retrySeconds > 0) noteLogin(r, result)
         val t = token ?: return if (result.retrySeconds > 0) authError(result) else Response.error(401, "Unknown, revoked or expired API token")
         if (!ApiTokensCore.allows(t, r.method, r.path)) return Response.error(403,
-            if (t.scope == "read") "This API token can only read" else "API tokens can't manage API tokens; use the dashboard")
+            if (t.scope == "read") "This API token can only read" else "API tokens can't manage API tokens or two-factor login; use the dashboard")
         null
     }
 
@@ -1021,6 +1091,7 @@ class Dashboard(private val ctx: Context) {
     private class Core(val id: String, val name: String, val description: String, val port: Int, val service: String)
 
     companion object {
+        private const val NEED_CODE = "Enter the code from your authenticator app"
         @Volatile private var phoneInstance: Dashboard? = null
 
         /** Issue a normal session only after our own HTTP listener has started. */

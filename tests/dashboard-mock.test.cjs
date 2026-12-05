@@ -438,3 +438,45 @@ test('the Cloudflare solver has its own log for the Logs button', async t => {
   assert.ok(lines.some(l => /Listening on 127\.0\.0\.1:8191/.test(l)));
   assert.ok(lines.some(l => /answered in \d+ ms/.test(l)));
 });
+
+test('two-factor login: set up with a code, then the code at login; recovery codes once each; only from a browser', async t => {
+  const f = await fixture(t);
+  const browser = {cookie: ''};
+  const call = async (route, method = 'GET', body) => {
+    const res = await fetch(f.base + '/api/' + route, {method, headers: {'X-Homedroid-Request': '1', ...(browser.cookie ? {Cookie: browser.cookie} : {}), ...(body === undefined ? {} : {'Content-Type': 'application/json'})}, body: body === undefined ? undefined : JSON.stringify(body)});
+    const set = res.headers.get('set-cookie'); if (set) browser.cookie = set.split(';')[0];
+    return {status: res.status, data: await res.json()};
+  };
+  // API tokens are refused on the phone (ApiTokensCoreTest); the mock takes "Bearer demo" as a browser.
+  assert.equal((await call('login', 'POST', {password: 'demo'})).status, 200, 'off: the password alone');
+  assert.deepEqual((await call('twofactor')).data, {enabled: false, recoveryLeft: 0});
+  const setup = (await call('twofactor/start', 'POST')).data;
+  assert.match(setup.uri, /^otpauth:\/\/totp\/Homedroid:.+\?secret=[A-Z2-7]+&issuer=Homedroid/);
+  assert.equal((await call('twofactor/confirm', 'POST', {code: '000000'})).status, 400, 'a wrong first code turns nothing on');
+  const on = await call('twofactor/confirm', 'POST', {code: '123456'});
+  assert.equal(on.status, 200); assert.equal(on.data.recoveryCodes.length, 10);
+  assert.equal((await call('twofactor')).status, 200, 'this browser got a new session');
+  const old = browser.cookie; browser.cookie = '';
+  const half = await call('login', 'POST', {password: 'demo'});
+  assert.equal(half.status, 401); assert.equal(half.data.needCode, true, 'the right password asks for the code');
+  assert.equal((await call('login', 'POST', {password: 'wrong'})).data.needCode, undefined, 'a wrong password does not');
+  assert.equal((await call('login', 'POST', {password: 'demo', code: '654321'})).status, 401);
+  assert.equal((await call('login', 'POST', {password: 'demo', code: on.data.recoveryCodes[0]})).status, 200, 'a recovery code instead');
+  browser.cookie = '';
+  assert.equal((await call('login', 'POST', {password: 'demo', code: on.data.recoveryCodes[0]})).status, 401, 'only once');
+  assert.equal((await call('login', 'POST', {password: 'demo', code: '123 456'})).status, 200);
+  assert.equal((await call('twofactor')).data.recoveryLeft, 9);
+  assert.equal((await call('twofactor/disable', 'POST', {code: '111111'})).status, 400, 'turning it off needs a code');
+  assert.equal((await call('twofactor/recovery', 'POST', {code: '123456'})).data.recoveryCodes.length, 10);
+  assert.deepEqual((await call('twofactor/disable', 'POST', {code: '123456'})).data, {enabled: false, recoveryLeft: 0});
+  assert.ok(old, 'turning it on gave the browser a session');
+});
+
+test('the dashboard asks for the code only when needed, and shows two-factor login in Settings', () => {
+  const html = require('node:fs').readFileSync('app/src/main/assets/dashboard.html', 'utf8');
+  assert.match(html, /<label class="field hidden" id="loginCodeField">[^\n]*autocomplete="one-time-code"/);
+  assert.match(html, /if \(err\.data\?\.needCode\) \{ \$\('#loginCodeField'\)\.classList\.remove\('hidden'\)/);
+  assert.match(html, /<h2>Two-factor login<\/h2>\s*<div class="card pad ipcam-stack" id="twoFactorBox">/);
+  assert.match(html, /renderHttps\(\);\r?\n  renderTwoFactor\(\);/);
+  assert.match(html, /qrSvg\(qrEncode\(v\.uri\), 'QR code for an authenticator app'\)/);
+});

@@ -22,6 +22,8 @@ class SettingsActivity : MobileActivity() {
     private lateinit var burnIn: MobileUi.SwitchRow
     private lateinit var standbyAfter: MobileUi.ListRow
     private lateinit var autostart: MobileUi.SwitchRow
+    private lateinit var twoFactorRow: MobileUi.ListRow
+    private val twoFactor by lazy { TwoFactor(this) }
     private lateinit var ssh: MobileUi.SwitchRow
     private lateinit var sshPort: MobileUi.ListRow
     private lateinit var web: MobileUi.SwitchRow
@@ -157,6 +159,8 @@ class SettingsActivity : MobileActivity() {
         // Access & security
         val access = design.group(page, getString(R.string.settings_access))
         access.item(design.listRow(Icon.Key, getString(R.string.settings_dashboard_password), getString(R.string.settings_dashboard_password_body)) { editPassword() }.view)
+        twoFactorRow = design.listRow(Icon.Lock, getString(R.string.settings_two_factor), "") { twoFactorSheet() }
+        access.item(twoFactorRow.view)
         access.item(design.listRow(Icon.Shield, getString(R.string.settings_ssh_keys), getString(R.string.settings_ssh_keys_body)) { editKeys() }.view)
         access.item(design.listRow(Icon.Terminal, getString(R.string.settings_terminal), getString(R.string.settings_terminal_body), Trailing.External) {
             DashboardActivity.open(this, "ssh")
@@ -200,8 +204,26 @@ class SettingsActivity : MobileActivity() {
 
     override fun onResumeUnlocked() = bind()
 
+    /**
+     * Two-factor login is set up in the dashboard (it shows a QR code). Here it can be turned off
+     * by whoever has the phone in hand (and past the app lock): the way back in when the
+     * authenticator app and the recovery codes are both lost.
+     */
+    private fun twoFactorSheet() {
+        if (!twoFactor.enabled) { DashboardActivity.open(this, "settings"); return }
+        design.confirm(getString(R.string.settings_two_factor_off_title), getString(R.string.settings_two_factor_off_body),
+            getString(R.string.settings_two_factor_turn_off), destructive = true) {
+            twoFactor.disable()
+            Events.emit("auth.twofactor", "Two-factor login is off", "Turned off in the Homedroid app on the phone.")
+            bind()
+            design.snackbar(getString(R.string.settings_two_factor_turned_off))
+        }
+    }
+
     /** Shows the current values; settings can also change from the web dashboard. */
     private fun bind() {
+        twoFactorRow.setSupporting(if (twoFactor.enabled) resources.getQuantityString(R.plurals.settings_two_factor_on, twoFactor.recoveryLeft, twoFactor.recoveryLeft)
+            else getString(R.string.settings_two_factor_off))
         keepOn.set(cfg.keepScreenOn, animate = false)
         burnIn.set(cfg.burnInProtection, animate = false)
         burnIn.row.setSupporting(if (cfg.burnInProtection) getString(R.string.settings_burn_in_on_body)
