@@ -110,7 +110,7 @@ class Dashboard(private val ctx: Context) {
             val want = apps.isInstalled(app)
             val have = gates[app.id]
             if (want && have == null) {
-                val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, AuthSecurity.SESSION_COOKIES,
+                val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, spec.appAuth, spec.closed, AuthSecurity.SESSION_COOKIES,
                     session = { r -> synchronized(auth) { hasSession(r) } },
                     login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows, tls = https?.ssl)
                 try {

@@ -26,17 +26,33 @@ object GateCore {
 
     enum class Action { LOGIN_PAGE, LOGIN_POST, PROXY, REDIRECT_TO_LOGIN, UNAUTHORIZED }
 
-    /** [path] is decoded; [open] are prefixes that pass without a session. */
-    fun decide(method: String, path: String, accept: String?, hasSession: Boolean, open: List<String>): Action = when {
+    /**
+     * [path] is decoded; [open] are prefixes that pass without a session. With [appAuth] (the app
+     * checks every request with its own login) a page a browser opens passes too, being the same
+     * empty shell for everyone until the app's login, and so does a request carrying the app's
+     * token ([bearer]: an `Authorization: Bearer` header), which the app checks itself.
+     * [closed] are prefixes that always need a session, even then: what the app serves without its
+     * own login (Home Assistant creates its first admin account for anyone until someone has).
+     */
+    fun decide(
+        method: String, path: String, accept: String?, hasSession: Boolean, open: List<String>,
+        appAuth: Boolean = false, bearer: Boolean = false, closed: List<String> = emptyList(),
+    ): Action = when {
         path == LOGIN && method == "GET" -> Action.LOGIN_PAGE
         path == LOGIN && method == "POST" -> Action.LOGIN_POST
         path.startsWith(PREFIX) -> Action.UNAUTHORIZED
         hasSession -> Action.PROXY
-        plainPath(path) && open.any { o -> path == o.trimEnd('/') || path.startsWith(if (o.endsWith('/')) o else "$o/") } -> Action.PROXY
+        plainPath(path) && under(path, open) -> Action.PROXY
+        appAuth && plainPath(path) && !under(path, closed) && (method == "GET" || method == "HEAD") && accept.orEmpty().contains("text/html") -> Action.PROXY
+        appAuth && bearer && plainPath(path) && !under(path, closed) -> Action.PROXY
         // A browser opening a page gets the login form; scripts and the app's own requests get 401.
         method == "GET" && accept.orEmpty().contains("text/html") -> Action.REDIRECT_TO_LOGIN
         else -> Action.UNAUTHORIZED
     }
+
+    /** [path] is one of [prefixes] or below one: "/jmap" covers "/jmap/session", never "/jmapx". */
+    private fun under(path: String, prefixes: List<String>) =
+        prefixes.any { o -> path == o.trimEnd('/') || path.startsWith(if (o.endsWith('/')) o else "$o/") }
 
     /**
      * A path the app will read as written, so an open prefix can be trusted: no "." or ".."
@@ -125,6 +141,9 @@ class AppGate(
     val port: Int,
     val internalPort: Int,
     private val open: List<String>,
+    /** The app checks every request itself (see [GateSpec.appAuth]), except under [closed]. */
+    private val appAuth: Boolean = false,
+    private val closed: List<String> = emptyList(),
     private val cookieNames: Collection<String>,
     private val session: (Request) -> Boolean,
     /** The password and the two-factor code (empty when off): a session cookie, or why not. */
@@ -150,7 +169,8 @@ class AppGate(
     )
 
     private fun handle(r: Request): Response = if (!allowed(r)) Response.error(403, "This address is blocked by the dashboard firewall")
-    else when (GateCore.decide(r.method, r.path, r.headers["accept"], session(r), open)) {
+    else when (GateCore.decide(r.method, r.path, r.headers["accept"], session(r), open, appAuth,
+        bearer = r.headers["authorization"].orEmpty().trim().let { it.length > 7 && it.startsWith("Bearer ", ignoreCase = true) }, closed = closed)) {
         GateCore.Action.LOGIN_PAGE -> html(200, GateCore.loginPage(name, GateCore.safeNext(r.query["next"]), null, askCode()))
         GateCore.Action.LOGIN_POST -> {
             // A form on another site can't log anyone in here.

@@ -291,7 +291,7 @@
     "name": "Home Assistant",
     "description": "Home automation hub. Network and cloud integrations work; USB radios and Bluetooth need root.",
     "port": 8123,
-    "gate": {"internalPort": 18123, "open": ["/auth/", "/api/websocket", "/api/webhook/", "/api/mobile_app/", "/frontend_latest/", "/frontend_es5/", "/static/", "/manifest.json", "/service_worker.js"]},
+    "gate": {"internalPort": 18123, "appAuth": true, "closed": ["/api/onboarding"], "open": ["/auth/", "/api/websocket", "/api/webhook/", "/api/mobile_app/", "/frontend_latest/", "/frontend_es5/", "/static/", "/manifest.json", "/service_worker.js", "/sw-modern.js", "/sw-legacy.js"]},
     "size": "≈ 900 MB",
     "install": "apk add --no-cache python3 uv ffmpeg libjpeg-turbo libstdc++ tzdata ca-certificates\n# proot fakes hard links, which uv's cache linking can't cope with; copy instead.\nexport UV_LINK_MODE=copy\nrm -rf /opt/homeassistant /root/.cache/uv\nuv venv --python /usr/bin/python3 /opt/homeassistant\nuv pip install --python /opt/homeassistant/bin/python --index-strategy unsafe-best-match --extra-index-url https://wheels.home-assistant.io/musllinux-index/ homeassistant\nmkdir -p /var/lib/homeassistant",
     "uninstall": "rm -rf /opt/homeassistant",
