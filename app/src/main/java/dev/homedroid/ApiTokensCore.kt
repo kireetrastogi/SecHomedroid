@@ -96,7 +96,7 @@ object ApiTokensCore {
      */
     fun allows(token: Token, method: String, path: String): Boolean {
         // Tokens and two-factor login are managed only from a logged-in browser.
-        for (own in listOf("/api/tokens", "/api/twofactor")) if (path == own || path.startsWith("$own/")) return false
+        for (own in listOf("/api/tokens", "/api/twofactor", "/api/passkeys")) if (path == own || path.startsWith("$own/")) return false
         if (token.scope == "admin") return true
         val terminal = path == "/api/terminal" || path.startsWith("/api/nodes/") && path.endsWith("/terminal")
         return method in setOf("GET", "HEAD") && !terminal

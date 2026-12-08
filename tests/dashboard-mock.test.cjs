@@ -565,3 +565,85 @@ test('the dashboard asks for the code only when needed, and shows two-factor log
   assert.match(html, /renderHttps\(\);\r?\n  renderTwoFactor\(\);/);
   assert.match(html, /qrSvg\(qrEncode\(v\.uri\), 'QR code for an authenticator app'\)/);
 });
+
+test('passkeys: only on a domain over HTTPS, added after the password and code, used once per challenge', async t => {
+  const f = await fixture(t);
+  const http = require('node:http');
+  const site = {origin: 'https://hd.example.test', host: 'hd.example.test'};
+  const browser = {cookie: ''};
+  const call = (route, method = 'GET', body, at = site) => new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request(f.base + '/api/' + route, {method, headers: {Host: at.host, Origin: at.origin, 'X-Homedroid-Request': '1',
+      ...(browser.cookie ? {Cookie: browser.cookie} : {}), ...(data ? {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data)} : {})}}, res => {
+      let s = ''; res.on('data', c => s += c); res.on('end', () => {
+        const set = res.headers['set-cookie']; if (set) browser.cookie = set[0].split(';')[0];
+        resolve({status: res.statusCode, data: s ? JSON.parse(s) : {}});
+      });
+    });
+    req.on('error', reject); if (data) req.write(data); req.end();
+  });
+  const clientData = (type, challenge) => Buffer.from(JSON.stringify({type, challenge, origin: site.origin})).toString('base64url');
+  const byIp = {origin: 'https://192.168.1.98:8843', host: '192.168.1.98:8843'};
+  assert.equal((await call('passkey-login/options', 'POST', {}, byIp)).status, 409, 'browsers refuse passkeys on IP addresses');
+  assert.equal((await call('passkey-login/options', 'POST', {}, {origin: 'http://hd.example.test', host: 'hd.example.test'})).status, 409, 'and on plain HTTP');
+  assert.deepEqual((await call('passkey-login/options', 'POST', {})).data, {available: false});
+
+  assert.equal((await call('login', 'POST', {password: 'demo'})).status, 200);
+  assert.equal((await call('passkeys/options', 'POST', {password: 'wrong'})).status, 401, 'a session alone is not enough to add one');
+  const o = (await call('passkeys/options', 'POST', {password: 'demo'})).data;
+  assert.equal(o.rp.id, 'hd.example.test'); assert.equal(o.authenticatorSelection.userVerification, 'required');
+  assert.deepEqual(o.pubKeyCredParams.map(x => x.alg), [-7, -257]);
+  const added = await call('passkeys', 'POST', {name: 'Pixel', clientDataJSON: clientData('webauthn.create', o.challenge), attestationObject: ''});
+  assert.equal(added.status, 200); assert.equal(added.data.passkeys[0].name, 'Pixel');
+  assert.equal((await call('passkeys', 'POST', {clientDataJSON: clientData('webauthn.create', o.challenge)})).status, 400, 'a challenge works once');
+
+  browser.cookie = '';
+  const l = (await call('passkey-login/options', 'POST', {})).data;
+  assert.equal(l.available, true); assert.equal(l.rpId, 'hd.example.test');
+  const id = added.data.passkeys[0].id;
+  assert.equal((await call('passkey-login', 'POST', {id: 'unknown', clientDataJSON: clientData('webauthn.get', l.challenge)})).status, 401);
+  const l2 = (await call('passkey-login/options', 'POST', {})).data;
+  assert.equal((await call('passkey-login', 'POST', {id, clientDataJSON: clientData('webauthn.get', l2.challenge)})).status, 200, 'logged in by passkey');
+  assert.ok(browser.cookie, 'with a session');
+  assert.equal((await call('passkeys')).data.passkeys[0].lastUsed > 0, true);
+  assert.equal((await call('passkeys/' + id, 'DELETE')).data.passkeys.length, 0);
+  assert.equal((await f.request('passkeys', 'GET', undefined)).status, 200, 'the mock takes "Bearer demo" as a browser (ApiTokensCoreTest covers real tokens)');
+});
+
+test('the login screen offers a passkey only where one can work', () => {
+  const html = require('node:fs').readFileSync('app/src/main/assets/dashboard.html', 'utf8');
+  assert.match(html, /<button class="btn hidden" type="button" id="passkeyLogin"/);
+  assert.match(html, /\$\('#password'\)\.focus\(\);\r?\n  offerPasskeyLogin\(\);/);
+  assert.match(html, /renderTwoFactor\(\);\r?\n  renderPasskeys\(\);/);
+  assert.match(html, /<h2>Passkeys<\/h2>\s*<div class="card pad ipcam-stack" id="passkeyBox">/);
+  assert.match(html, /const signIn = path === 'login' \|\| path\.startsWith\('passkey-login'\);/);
+});
+
+test('passkeys: a full login on a domain offers one at once, with a ticket that works once and only there', async t => {
+  const f = await fixture(t);
+  const http = require('node:http');
+  const at = {origin: 'https://hd.example.test', host: 'hd.example.test'};
+  let cookie = '';
+  const call = (route, method, body, site = at) => new Promise((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request(f.base + '/api/' + route, {method, headers: {Host: site.host, Origin: site.origin, 'X-Homedroid-Request': '1',
+      ...(cookie ? {Cookie: cookie} : {}), ...(data ? {'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data)} : {})}}, res => {
+      let s = ''; res.on('data', c => s += c); res.on('end', () => {
+        const set = res.headers['set-cookie']; if (set) cookie = set[0].split(';')[0];
+        resolve({status: res.statusCode, data: s ? JSON.parse(s) : {}});
+      });
+    });
+    req.on('error', reject); if (data) req.write(data); req.end();
+  });
+  const login = await call('login', 'POST', {password: 'demo'});
+  assert.equal(login.status, 200);
+  assert.match(login.data.passkeyOffer, /^[A-Za-z0-9_-]{20,}$/, 'a ticket comes with the login');
+  const ip = await call('login', 'POST', {password: 'demo'}, {origin: 'https://192.168.1.98:8843', host: '192.168.1.98:8843'});
+  assert.equal(ip.data.passkeyOffer, undefined, 'none on an IP address, where passkeys can\'t work');
+  assert.equal((await call('passkeys/options', 'POST', {ticket: login.data.passkeyOffer}, {origin: 'https://other.example.test', host: 'other.example.test'})).status, 401, 'only for its own address');
+  const fresh = (await call('login', 'POST', {password: 'demo'})).data.passkeyOffer;
+  const o = await call('passkeys/options', 'POST', {ticket: fresh});
+  assert.equal(o.status, 200, 'no password or code to retype'); assert.equal(o.data.rp.id, 'hd.example.test');
+  assert.equal((await call('passkeys/options', 'POST', {ticket: fresh})).status, 401, 'a ticket works once');
+  assert.equal((await call('passkeys/options', 'POST', {})).status, 401, 'a session alone still needs the password');
+});

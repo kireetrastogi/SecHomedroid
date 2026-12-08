@@ -79,6 +79,21 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     const i = tf.recovery.indexOf(c); if (i < 0) return false;
     tf.recovery.splice(i, 1); return true;
   };
+  // Passkeys (like Passkeys + Dashboard.passkeysRoute): the mock doesn't check signatures (WebAuthnCoreTest
+  // does), but keeps the rules: a domain over HTTPS only, the password and code to add one, one-use challenges.
+  const pk = {list: [], pending: new Map()};
+  const pkSite = req => {
+    const origin = req.headers.origin || '', host = (req.headers.host || '').toLowerCase();
+    let u; try { u = new URL(origin); } catch { return null; }
+    if (u.protocol !== 'https:' || u.host.toLowerCase() !== host || /^(\d+\.){3}\d+$|^\[/.test(u.hostname) || !u.hostname.includes('.')) return null;
+    return {origin: u.origin, rpId: u.hostname};
+  };
+  const pkChallenge = (purpose, site) => { const c = Buffer.from(F.hex(32), 'hex').toString('base64url'); pk.pending.set(c, {purpose, ...site}); return c; };
+  const pkTake = (purpose, site, clientData) => {
+    let c; try { c = JSON.parse(Buffer.from(String(clientData), 'base64url').toString()).challenge; } catch { return false; }
+    const want = pk.pending.get(c); pk.pending.delete(c);
+    return !!want && want.purpose === purpose && want.origin === site.origin;
+  };
   const tfRecovery = () => Array.from({length: 10}, () => F.hex(10).replace(/[0189]/g, 'k'));
   const job = (p, title, done, lines = F.installLines(title)) => {
     const error = F.startJob(p, title, lines, {stepMs: jobStepMs, onDone: done});
@@ -402,17 +417,31 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
       return send(res, gzip ? entry.gzip : entry.raw, 200, headers);
     }
     const {body: b, raw} = await readBody(req);
+    if (url.pathname === '/api/passkey-login/options' && method === 'POST') {
+      const site = pkSite(req); if (!site) fail(409, 'Passkeys work only when the dashboard is opened at a domain name over HTTPS (like https://hd.example.com), not at an IP address or over plain HTTP.');
+      if (!pk.list.some(k => k.rpId === site.rpId)) return send(res, {available: false});
+      return send(res, {available: true, rpId: site.rpId, timeout: 120000, challenge: pkChallenge('login', site)});
+    }
+    if (url.pathname === '/api/passkey-login' && method === 'POST') {
+      const site = pkSite(req); if (!site) fail(409, 'Passkeys work only at a domain name over HTTPS');
+      const key = pk.list.find(k => k.id === b.id && k.rpId === site.rpId);
+      if (!pkTake('login', site, b.clientDataJSON) || !key) fail(401, "That passkey wasn't accepted. Log in with the password and add the passkey again if this keeps happening.");
+      key.lastUsed = Date.now();
+      return newSession(res);
+    }
     if (url.pathname === '/api/login' && method === 'POST') {
       if (b.password !== cluster.self.password) fail(401, tf.enabled ? 'Incorrect password or code' : 'Wrong password');
       if (tf.enabled && !String(b.code ?? '').trim()) return send(res, {error: 'Enter the code from your authenticator app', needCode: true}, 401);
       if (tf.enabled && !tfCheck(b.code)) fail(401, 'Incorrect password or code');
-      return newSession(res);
+      // Like Dashboard.loginReply: on a domain over HTTPS, a one-use ticket to add a passkey right away.
+      const site = pkSite(req);
+      return newSession(res, site ? {ok: true, passkeyOffer: pkChallenge('enroll', site)} : ok);
     }
     if (!authorized(req)) fail(401, 'Log in first');
     const token = !cluster.self.sessions.has(session(req)) && tokenOf(req);
     if (token) {
       // As on the phone: tokens never manage tokens, and read tokens only read (never a terminal).
-      if (/^\/api\/(tokens|twofactor)(\/|$)/.test(url.pathname)) fail(403, "API tokens can't manage API tokens or two-factor login; use the dashboard");
+      if (/^\/api\/(tokens|twofactor|passkeys)(\/|$)/.test(url.pathname)) fail(403, "API tokens can't manage API tokens or two-factor login; use the dashboard");
       if (token.scope === 'read' && (!['GET', 'HEAD'].includes(method) || /\/terminal$/.test(url.pathname))) fail(403, 'This API token can only read');
       token.lastUsed = Date.now();
     }
@@ -429,6 +458,35 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
       }
       return send(res, {port: 8843, httpsOnly: !!cluster.httpsOnly, secure: false, root: F.HTTPS.root,
         server: {names: ['127.0.0.1', '192.168.1.42', 'localhost'], notAfter: Date.now() + 380 * 86400000, expired: false}});
+    }
+    if (s[0] === 'passkeys') {
+      if (p !== cluster.self) fail(403, "Manage passkeys from the phone's own dashboard");
+      const site = pkSite(req), what = s.slice(1).join('/');
+      const list = () => send(res, {site: site?.rpId ?? null, passkeys: pk.list.map(({id, name, rpId, created, lastUsed}) => ({id, name, rpId, created, lastUsed}))});
+      if (method === 'GET' && !what) return list();
+      if (method === 'POST' && what === 'options') {
+        if (!site) fail(409, 'Passkeys work only at a domain name over HTTPS');
+        if (b.ticket) {
+          const want = pk.pending.get(b.ticket); pk.pending.delete(b.ticket);
+          if (!want || want.purpose !== 'enroll' || want.origin !== site.origin) fail(401, 'That offer has expired. Add the passkey from Settings → Passkeys instead.');
+        } else if (b.password !== cluster.self.password || (tf.enabled && !tfCheck(b.code))) fail(401, tf.enabled ? 'Incorrect password or code' : 'Incorrect password');
+        return send(res, {challenge: pkChallenge('register', site), rp: {id: site.rpId, name: 'Homedroid'},
+          user: {id: Buffer.from('homedroid-dashboard').toString('base64url'), name: 'homedroid', displayName: 'Homedroid dashboard (Demo phone)'},
+          pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}], timeout: 120000, attestation: 'none',
+          authenticatorSelection: {userVerification: 'required', residentKey: 'required', requireResidentKey: true},
+          excludeCredentials: pk.list.filter(k => k.rpId === site.rpId).map(k => ({type: 'public-key', id: k.id}))});
+      }
+      if (method === 'POST' && !what) {
+        if (!site) fail(409, 'Passkeys work only at a domain name over HTTPS');
+        if (!pkTake('register', site, b.clientDataJSON)) fail(400, 'That request expired or was used already. Start adding the passkey again.');
+        pk.list.push({id: F.hex(16), name: String(b.name || '').trim().slice(0, 40) || 'Passkey', rpId: site.rpId, created: Date.now(), lastUsed: 0});
+        return list();
+      }
+      if (method === 'DELETE' && s.length === 2) {
+        const i = pk.list.findIndex(k => k.id === s[1]); if (i < 0) fail(404, 'No such passkey');
+        pk.list.splice(i, 1); return list();
+      }
+      fail(404, 'not found');
     }
     if (s[0] === 'twofactor') {
       const what = s.slice(1).join('/');

@@ -32,4 +32,6 @@ Mail and Wi-Fi repeater (`extras.cjs`): `/api/mail` follows the Stalwart module 
 
 `/api/twofactor` (status), `start`, `confirm`, `recovery` and `disable` follow two-factor login on the phone; the mock takes `123456` as the authenticator app's current code, and `/api/login` answers `needCode: true` to the right password alone while it is on.
 
+`/api/passkey-login/options` and `/api/passkey-login` (before login), and `/api/passkeys` (list, `options`, add, `DELETE /api/passkeys/<id>`) follow passkeys on the phone: only for an `https://` Origin on a domain name that matches Host, adding one needs the password (and the code with two-factor login on), and each challenge works once. The mock does not check WebAuthn signatures; `WebAuthnCoreTest` does.
+
 `GET /api/modules/mosquitto/connection` returns synthetic broker credentials after installation. Module and overview polling show whether connection details are available and omit the credentials.

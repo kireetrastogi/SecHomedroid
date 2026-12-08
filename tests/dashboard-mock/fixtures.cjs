@@ -611,6 +611,7 @@ const NOTIFY_TYPES = [
   {id: 'auth.lockout', label: 'Dashboard login locked after wrong passwords', severity: 'critical', security: true},
   {id: 'auth.login', label: 'Dashboard login from a new address', severity: 'info', security: true},
   {id: 'auth.twofactor', label: 'Two-factor login was turned on or off', severity: 'warn', security: true},
+  {id: 'auth.passkey', label: 'A passkey was added or removed', severity: 'warn', security: true},
   {id: 'token.created', label: 'An API token was made', severity: 'warn', security: true},
   {id: 'token.revoked', label: 'An API token was revoked', severity: 'info', security: true},
   {id: 'device.paired', label: 'A computer or phone was paired', severity: 'warn', security: true},
