@@ -45,8 +45,6 @@ object Cp210x {
 
     /** 8 data bits, no parity, 1 stop bit. */
     private const val LINE_8N1 = 0x0800
-    /** DTR and RTS on, as a port is when opened on Linux; the stick's bootloader circuit ignores them while equal. */
-    private const val DTR_RTS_ON = 0x0303
 
     /** Opens [iface] at [baud], 8N1, without flow control. */
     fun open(iface: Int, baud: Int): List<ControlRequest> {
@@ -58,14 +56,57 @@ object Cp210x {
             // ulControlHandshake: DTR held active, no CTS/DSR/DCD handshake; ulFlowReplace: RTS held
             // active, no XON/XOFF; then the XON and XOFF limits Linux uses.
             ControlRequest(TO_INTERFACE, SET_FLOW, 0, iface, le32(0x01) + le32(0x40) + le32(128) + le32(128)),
-            ControlRequest(TO_INTERFACE, SET_MHS, DTR_RTS_ON, iface),
+            lines(iface, dtr = true, rts = true),
             ControlRequest(TO_INTERFACE, PURGE, 0x0F, iface),
         )
     }
 
     fun close(iface: Int) = ControlRequest(TO_INTERFACE, IFC_ENABLE, 0, iface)
 
+    /** DTR and RTS set together in one request (both "write" bits set, so they change at the same instant). */
+    fun lines(iface: Int, dtr: Boolean, rts: Boolean) =
+        ControlRequest(TO_INTERFACE, SET_MHS, 0x0300 or (if (dtr) 1 else 0) or (if (rts) 2 else 0), iface)
+
+    /**
+     * Restarts the radio chip behind the stick into its normal firmware. On sticks like the
+     * Sonoff ZBDongle-P, DTR and RTS drive the chip's reset and bootloader pins through two
+     * transistors that act only while the lines differ: one difference resets the chip, the other
+     * holds its bootloader pin. A power blip can leave the chip in its bootloader (it then
+     * answers nothing). This pulses one line at a time and always returns to both lines on, so
+     * the bootloader pin is never held at the instant reset ends: one pulse restarts the chip
+     * normally, the other does nothing, whichever line is wired to which pin.
+     * Each step is a request and how long to wait after it, in milliseconds.
+     */
+    fun reset(iface: Int): List<Pair<ControlRequest, Long>> = listOf(
+        lines(iface, dtr = true, rts = false) to 150L,
+        lines(iface, dtr = true, rts = true) to 50L,
+        lines(iface, dtr = false, rts = true) to 150L,
+        lines(iface, dtr = true, rts = true) to 1500L, // the firmware needs about a second to start
+    )
+
     private fun le32(v: Int) = byteArrayOf(v.toByte(), (v shr 8).toByte(), (v shr 16).toByte(), (v shr 24).toByte())
+}
+
+/**
+ * Just enough of Texas Instruments' Z-Stack serial protocol (as on the ZBDongle-P) to ask whether
+ * the chip is running its firmware: SYS_PING, which any Z-Stack coordinator answers at once.
+ */
+object ZStack {
+    /** Tells Z-Stack's own serial bootloader, if it is waiting, to start the firmware now. */
+    val SKIP_BOOTLOADER = byteArrayOf(0xEF.toByte())
+    /** SOF, length 0, SYS_PING (0x21 0x01), checksum. */
+    val PING = byteArrayOf(0xFE.toByte(), 0x00, 0x21, 0x01, 0x20)
+
+    /** Whether [b] holds a well-formed SYS_PING answer: FE 02 61 01 <two bytes> <checksum>. */
+    fun answersPing(b: ByteArray, n: Int = b.size): Boolean {
+        for (i in 0..n - 7) {
+            if (b[i] != 0xFE.toByte() || b[i + 1] != 0x02.toByte() || b[i + 2] != 0x61.toByte() || b[i + 3] != 0x01.toByte()) continue
+            var fcs = 0
+            for (j in i + 1..i + 5) fcs = fcs xor (b[j].toInt() and 0xFF)
+            if (fcs == (b[i + 6].toInt() and 0xFF)) return true
+        }
+        return false
+    }
 }
 
 /**

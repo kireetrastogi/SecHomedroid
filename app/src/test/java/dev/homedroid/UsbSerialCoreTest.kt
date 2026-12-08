@@ -27,6 +27,32 @@ class UsbSerialCoreTest {
         for (bad in listOf(0, -1, 10_000_000)) assertTrue(runCatching { Cp210x.open(0, bad) }.isFailure)
     }
 
+    @Test fun theResetPulsesOneLineAtATimeAndNeverEndsResetWithTheBootloaderPinHeld() {
+        val steps = Cp210x.reset(0)
+        val states = steps.map { (r, _) -> assertEquals(0x07, r.request); assertEquals(0x0300, r.value and 0x0300); (r.value and 1 != 0) to (r.value and 2 != 0) }
+        assertEquals("ends with both lines on, as Linux leaves an open port", true to true, states.last())
+        var prev = true to true
+        for (s in states) {
+            val changed = (if (s.first != prev.first) 1 else 0) + (if (s.second != prev.second) 1 else 0)
+            assertEquals("one line at a time: $prev -> $s", 1, changed)
+            if (s.first != s.second) assertEquals("after a pulse, back to both on", true to true, states[states.indexOf(s) + 1])
+            prev = s
+        }
+        assertEquals("both single-line pulses are tried", setOf(true to false, false to true), states.filter { it.first != it.second }.toSet())
+        assertTrue("time for the firmware to start", steps.last().second >= 1000)
+        assertEquals(Cp210x.lines(0, dtr = true, rts = true), Cp210x.open(0, 115_200).first { it.request == 0x07 })
+    }
+
+    @Test fun recognisesAZStackPingAnswer() {
+        assertTrue(ZStack.answersPing(byteArrayOf(0xFE.toByte(), 0x02, 0x61, 0x01, 0x59, 0x06, 0x3D)))
+        assertTrue("after other bytes", ZStack.answersPing(byteArrayOf(0x00, 0x11, 0xFE.toByte(), 0x02, 0x61, 0x01, 0x59, 0x06, 0x3D, 0x00)))
+        assertFalse("bad checksum", ZStack.answersPing(byteArrayOf(0xFE.toByte(), 0x02, 0x61, 0x01, 0x59, 0x06, 0x3E)))
+        assertFalse("cut short", ZStack.answersPing(byteArrayOf(0xFE.toByte(), 0x02, 0x61, 0x01, 0x59, 0x06)))
+        assertFalse("only the length counts", ZStack.answersPing(byteArrayOf(0xFE.toByte(), 0x02, 0x61, 0x01, 0x59, 0x06, 0x3D), 6))
+        assertFalse(ZStack.answersPing(ByteArray(0)))
+        assertArrayEquals(byteArrayOf(0xFE.toByte(), 0x00, 0x21, 0x01, 0x20), ZStack.PING)
+    }
+
     @Test fun onlyCp210xSerialChipsAreTaken() {
         assertTrue("Sonoff ZBDongle-P", Cp210x.supported(0x10C4, 0xEA60))
         assertTrue(Cp210x.supported(0x10C4, 0xEA70))

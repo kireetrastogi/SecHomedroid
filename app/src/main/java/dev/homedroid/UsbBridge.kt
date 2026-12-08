@@ -27,6 +27,12 @@ class UsbBridge(private val ctx: Context) {
     /** Sticks already asked about, or whose failure was already logged, while they stay plugged in. */
     private val asked = HashSet<String>()
     private val logged = HashSet<String>()
+    /**
+     * Sticks attached at the previous scan. One is opened only once it is still there a scan
+     * later: when its charger's power changes, a USB-C hub drops and re-adds everything on it
+     * several times in a few seconds, and opening the stick in the middle of that does no good.
+     */
+    private var lastSeen = emptySet<String>()
 
     private class Active(val device: String, val bridge: SerialBridge)
 
@@ -45,26 +51,29 @@ class UsbBridge(private val ctx: Context) {
         val sticks = usb.deviceList.values.filter { Cp210x.supported(it.vendorId, it.productId) }
         val present = sticks.map { it.deviceName }.toSet()
         asked.retainAll(present); logged.retainAll(present)
+        val settled = present intersect lastSeen
+        lastSeen = present
         active?.let {
             if (it.device in present) return
             it.bridge.stop(); active = null
-            Jobs.line("USB serial: the stick was unplugged; tcp://127.0.0.1:${SerialBridge.PORT} is closed")
+            note("USB serial: the stick was unplugged; tcp://127.0.0.1:${SerialBridge.PORT} is closed")
         }
         val dev = sticks.firstOrNull() ?: return
         if (!usb.hasPermission(dev)) {
             if (asked.add(dev.deviceName)) {
-                Jobs.line("USB serial: ${label(dev)} found; allow Homedroid to use it on the phone")
+                note("USB serial: ${label(dev)} found; allow Homedroid to use it on the phone")
                 val reply = PendingIntent.getBroadcast(ctx, 0, Intent(ACTION_PERMISSION).setPackage(ctx.packageName), PendingIntent.FLAG_MUTABLE)
                 usb.requestPermission(dev, reply)
             }
             return
         }
+        if (dev.deviceName !in settled) return // the hub may still be settling; next scan
         try {
             active = Active(dev.deviceName, open(usb, dev))
             logged.remove(dev.deviceName)
-            Jobs.line("USB serial: ${label(dev)} is at tcp://127.0.0.1:${SerialBridge.PORT} (${SerialBridge.BAUD} baud)")
+            note("USB serial: ${label(dev)} is at tcp://127.0.0.1:${SerialBridge.PORT} (${SerialBridge.BAUD} baud)")
         } catch (e: Exception) {
-            if (logged.add(dev.deviceName)) Jobs.line("USB serial: ${label(dev)} couldn't be opened: ${e.message}")
+            if (logged.add(dev.deviceName)) note("USB serial: ${label(dev)} couldn't be opened: ${e.message}")
         }
     }
 
@@ -77,8 +86,10 @@ class UsbBridge(private val ctx: Context) {
             val input = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_IN } ?: throw IOException("no input endpoint")
             val output = bulk.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT } ?: throw IOException("no output endpoint")
             for (r in Cp210x.open(iface.id, SerialBridge.BAUD)) control(conn, r)
-            val bridge = SerialBridge(Port(conn, iface, input, output), LOOPBACK_V4, SerialBridge.PORT) { why ->
-                Jobs.line("USB serial: the bridge stopped: $why")
+            val port = Port(conn, iface, input, output)
+            note("USB serial: ${label(dev)}: " + wake(conn, iface, port))
+            val bridge = SerialBridge(port, LOOPBACK_V4, SerialBridge.PORT) { why ->
+                note("USB serial: the bridge stopped: $why")
                 synchronized(this) { if (active?.device == dev.deviceName) active = null }
             }
             bridge.start()
@@ -87,6 +98,41 @@ class UsbBridge(private val ctx: Context) {
             conn.close()
             throw e
         }
+    }
+
+    /**
+     * Makes sure a Z-Stack stick (the ZBDongle-P) is running its firmware before anyone uses it:
+     * a power blip can leave its chip in the bootloader, where it answers nothing until it is
+     * restarted (see [Cp210x.reset]). A stick that answers is left alone. Another kind of stick
+     * won't answer the ping either; the restart does it no harm. Says what happened, for the log.
+     */
+    private fun wake(conn: UsbDeviceConnection, iface: UsbInterface, port: Port): String {
+        if (ping(port)) return "the radio chip answers"
+        for ((r, wait) in Cp210x.reset(iface.id)) { control(conn, r); Thread.sleep(wait) }
+        return if (ping(port)) "the radio chip didn't answer, so it was restarted, and it answers now"
+            else "the radio chip doesn't answer, even after a restart (fine for a stick that isn't Z-Stack; otherwise unplug it for a few seconds)"
+    }
+
+    /** Asks Z-Stack's bootloader to start the firmware, then sends SYS_PING: true if it answered within 1.5 s. */
+    private fun ping(port: Port): Boolean {
+        val chunk = ByteArray(64)
+        while (port.read(chunk, 50) > 0) { /* drop anything left over */ }
+        port.write(ZStack.SKIP_BOOTLOADER, ZStack.SKIP_BOOTLOADER.size)
+        Thread.sleep(1000)
+        while (port.read(chunk, 50) > 0) { }
+        port.write(ZStack.PING, ZStack.PING.size)
+        val got = ByteArray(256)
+        var n = 0
+        val until = System.currentTimeMillis() + 1500
+        while (System.currentTimeMillis() < until && n < got.size) {
+            val k = port.read(chunk, 200)
+            if (k <= 0) continue
+            val take = minOf(k, got.size - n)
+            chunk.copyInto(got, n, 0, take)
+            n += take
+            if (ZStack.answersPing(got, n)) return true
+        }
+        return false
     }
 
     private class Port(val conn: UsbDeviceConnection, val iface: UsbInterface, val input: UsbEndpoint, val output: UsbEndpoint) : SerialPort {
@@ -110,6 +156,9 @@ class UsbBridge(private val ctx: Context) {
             conn.close()
         }
     }
+
+    /** A line for the job log, and for adb logcat (tag "Homedroid"): what the stick and the bridge did. */
+    private fun note(s: String) { Jobs.line(s); android.util.Log.i("Homedroid", s) }
 
     companion object {
         const val ACTION_PERMISSION = "dev.homedroid.USB_SERIAL_PERMISSION"
