@@ -370,7 +370,9 @@
       "/var/lib/matter-server"
     ],
     "run": [
-      "/usr/local/bin/homedroid-matter-server"
+      "/bin/sh",
+      "-c",
+      "# A power cut leaves matter.pid behind, and after a reboot its number may belong to another\n# process: the Matter Server then takes its storage for locked and never starts. Homedroid runs\n# one copy at a time, so one left over at start is stale.\nrm -f /var/lib/matter-server/*/matter.pid\nexec /usr/local/bin/homedroid-matter-server"
     ],
     "update": {
       "kind": "stamp",

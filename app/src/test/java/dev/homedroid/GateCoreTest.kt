@@ -157,6 +157,10 @@ class GateCoreTest {
         // The Matter Server's API has no login of its own: loopback only, with the gate in front of its dashboard.
         val ms = gated.getValue("matter-server")
         assertTrue(ms.install.contains("--port ${ms.gate!!.internalPort} --listen-address 127.0.0.1 "))
+        // After a power cut a stale matter.pid would keep it from ever starting again.
+        val msRun = ms.run.joinToString(" ")
+        assertTrue(msRun.contains("rm -f /var/lib/matter-server/*/matter.pid\nexec /usr/local/bin/homedroid-matter-server"))
+        assertFalse("only the stale pid files, never its data", Regex("rm -[a-z]*r").containsMatchIn(msRun))
         for (a in gated.values) assertFalse("${a.id} doesn't listen on every address", Regex("0\\.0\\.0\\.0:${a.port}\\b").containsMatchIn(a.install + a.run))
     }
 }
