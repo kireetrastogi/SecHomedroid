@@ -28,7 +28,9 @@ class AppsTest {
         assertEquals("2.14.4", z2m.update.target)
         assertTrue("talks to the Mosquitto app", z2m.install.contains("mqtt://127.0.0.1:${mosquitto.port}"))
         assertTrue("Matter finds devices over mDNS", byId.getValue("matter-server").multicast)
-        assertEquals("only the apps that need it", setOf("matter-server"), catalog.filter { it.multicast }.map { it.id }.toSet())
+        // Home Assistant announces itself and its HomeKit Bridge over mDNS, and finds devices that way.
+        assertTrue("Home Assistant answers mDNS (HomeKit Bridge)", byId.getValue("homeassistant").multicast)
+        assertEquals("only the apps that need it", setOf("matter-server", "homeassistant"), catalog.filter { it.multicast }.map { it.id }.toSet())
 
         val minecraft = byId.getValue("minecraft")
         assertEquals(25565, minecraft.port)
