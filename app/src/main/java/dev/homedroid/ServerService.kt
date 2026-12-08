@@ -30,8 +30,10 @@ class ServerService : Service() {
         private const val ACTION_UPDATE_ALL = "dev.homedroid.UPDATE_ALL"
         private const val ACTION_DEPLOY = "dev.homedroid.DEPLOY"
         private const val ACTION_UNDEPLOY = "dev.homedroid.UNDEPLOY"
+        private const val ACTION_MINECRAFT_VERSION = "dev.homedroid.MINECRAFT_VERSION"
         private const val EXTRA_APP = "app"
         private const val EXTRA_APPS = "apps"
+        private const val EXTRA_VERSION = "version"
         private const val EXTRA_DELETE_DATA = "deleteData"
         private const val EXTRA_DELETE_LIBRARY = "deleteLibrary"
         private const val EXTRA_DEPLOY = "deploy"
@@ -41,6 +43,8 @@ class ServerService : Service() {
         private const val AUTO_DEPLOY_MINUTES = 5L
         private const val CHANNEL = "server"
         private const val NOTIFICATION_ID = 1
+        // Keep stop/start ordered even if Android creates a new service while the old one stops.
+        private val worker = Executors.newSingleThreadExecutor()
 
         @Volatile
         var supervisor: Supervisor? = null
@@ -115,6 +119,13 @@ class ServerService : Service() {
 
         fun undeploy(ctx: Context, id: String) = startDeployJob(ctx, ACTION_UNDEPLOY, id)
 
+        /** Installs Paper [version] with its required Java runtime and restarts Minecraft if enabled. */
+        fun switchMinecraftVersion(ctx: Context, version: String) {
+            ctx.startForegroundService(
+                Intent(ctx, ServerService::class.java).setAction(ACTION_MINECRAFT_VERSION).putExtra(EXTRA_VERSION, version)
+            )
+        }
+
         private fun startDeployJob(ctx: Context, action: String, id: String) {
             ctx.startForegroundService(
                 Intent(ctx, ServerService::class.java).setAction(action).putExtra(EXTRA_DEPLOY, id)
@@ -126,8 +137,8 @@ class ServerService : Service() {
         }
     }
 
-    // All supervisor start/stop work is serialized here, off the main thread.
-    private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var stopping = false
+    private var ownedSupervisor: Supervisor? = null
 
     // App installs can take many minutes; they run beside the supervisor, one at a time.
     private val installer = Executors.newSingleThreadExecutor()
@@ -195,21 +206,22 @@ class ServerService : Service() {
                 val deploy = intent.action == ACTION_DEPLOY
                 installer.execute { runDeployJob(id, deploy) }
             }
+            ACTION_MINECRAFT_VERSION -> {
+                val version = intent.getStringExtra(EXTRA_VERSION) ?: return START_STICKY
+                installer.execute { runMinecraftVersionJob(version) }
+            }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         DockLauncher.unregister(this)
+        stopping = true
         active = false
         if (current === this) current = null
-        try {
-            worker.submit(::shutdown).get(10, TimeUnit.SECONDS)
-        } catch (_: Exception) {
-        }
-        worker.shutdown()
         installer.shutdownNow()
         scheduler.shutdownNow()
+        worker.execute(::shutdown)
         CameraService.stop(this)
         dashboard?.stop()
         val app = applicationContext
@@ -220,6 +232,16 @@ class ServerService : Service() {
     }
 
     private fun launch() {
+        if (stopping) return
+        try {
+            startSupervisor()
+        } catch (e: Exception) {
+            Jobs.line("Server startup failed: ${e.message ?: e.javaClass.simpleName}")
+            stopSelf()
+        }
+    }
+
+    private fun startSupervisor() {
         val paths = Paths(this).also { it.ensure() }
         val alpine = Alpine(this, paths)
         if (alpine.installed) {
@@ -229,10 +251,13 @@ class ServerService : Service() {
                 apps.imageDir(app, key).takeIf { it.isDirectory }?.let(alpine::prepareRootfs)
             }
         }
-        if (alpine.installed) paths.writeShellRc(alpine.shellCommand(), alpine.shellPrefix())
-        else paths.writeShellRc(null, null)
+        alpine.refreshShellRc()
         val cfg = Config(this)
-        supervisor = Supervisor(paths, Services.enabled(this, paths, cfg)).also { it.start() }
+        val next = Supervisor(paths, Services.enabled(this, paths, cfg))
+        if (stopping) return
+        ownedSupervisor = next
+        supervisor = next
+        next.start()
         // tailscaled keeps its own state, but settings changed while it was off still need applying.
         if (cfg.tailscaleEnabled) Thread({ Tailscale(paths, cfg).apply() }, "tailscale-up").apply { isDaemon = true; start() }
     }
@@ -353,6 +378,31 @@ class ServerService : Service() {
                 AppUpdates.maybeCheckAsync(this, force = true)
             }
             ACTION_INSTALL, ACTION_UNINSTALL, ACTION_CLEAR -> AppUpdates.invalidate(app.id)
+        }
+    }
+
+    private fun runMinecraftVersionJob(version: String) {
+        val paths = Paths(this)
+        val apps = Apps(this, paths)
+        val app = apps.catalog.firstOrNull { it.id == "minecraft" } ?: return
+        val alpine = Alpine(this, paths)
+        Jobs.begin("Switching Minecraft to Paper $version")
+        val error = try {
+            if (!apps.isInstalled(app)) throw java.io.IOException("${app.name} isn't installed")
+            Jobs.step("Resolving Paper $version")
+            val build = MinecraftPaper.resolveLatestBuild(version)
+            Jobs.line("Resolved Paper ${build.stamp} (Java ${build.javaMajor})")
+            Jobs.step("Installing Java ${build.javaMajor} and Paper ${build.stamp}")
+            alpine.ensure(Jobs::line)
+            val rc = alpine.run(MinecraftCore.installBuildScript(build), Jobs::line)
+            if (rc != 0) throw java.io.IOException("Paper install exited with $rc")
+            null
+        } catch (e: Exception) {
+            e.message ?: e.toString()
+        }
+        Jobs.finish(error)
+        if (error == null && apps.isInstalled(app) && !Config(this).isDisabled(app.id)) {
+            supervisor?.daemons?.filter { it.spec.name in app.serviceNames }?.forEach { it.restart() }
         }
     }
 
@@ -579,8 +629,13 @@ class ServerService : Service() {
     }
 
     private fun shutdown() {
-        supervisor?.stop()
-        supervisor = null
+        val owned = ownedSupervisor ?: return
+        try {
+            owned.stop()
+        } finally {
+            ownedSupervisor = null
+            if (supervisor === owned) supervisor = null
+        }
     }
 
     private fun startInForeground() {

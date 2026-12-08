@@ -86,6 +86,30 @@ test('mock direct share uses one-use invites and exchanges only browser descript
   const {members} = (await f.request('cluster')).data;
   assert.equal((await request('poll', host, admin, `nodes/${members[0].id}/direct-share/poll`)).status, 404);
 });
+test('mock guest devices only discover active browsers on the sharing origin', async t => {
+  const f = await fixture(t);
+  async function call(action, body, headers = {}) {
+    const response = await fetch(f.base + '/api/direct-share/' + action, {
+      method: 'POST', headers: {Origin: f.base, 'Content-Type': 'application/json', 'X-Homedroid-Request': '1', ...headers},
+      body: JSON.stringify(body),
+    });
+    return {status: response.status, data: await response.json()};
+  }
+  assert.equal((await call('enter', {kind: 'computer'}, {Origin: 'http://alien.test'})).status, 403);
+  const first = (await call('enter', {kind: 'computer'})).data;
+  const second = (await call('enter', {kind: 'phone'})).data;
+  const observed = await call('devices', first);
+  assert.deepEqual(observed.data.peers, [{id: second.device, kind: 'phone', busy: false}]);
+  const host = (await call('connect', {...first, peer: second.device})).data;
+  const guest = (await call('devices', second)).data.connection;
+  assert.equal(host.host, true);
+  assert.equal(guest.host, false);
+  assert.equal(guest.room, host.room);
+  assert.notEqual(guest.token, host.token);
+  assert.equal((await call('depart', first)).status, 200);
+  assert.deepEqual((await call('devices', second)).data, {peers: [], connection: null});
+});
+
 test('mock serves bundled module logo PNGs on the dashboard origin', async t => {
   const f = await fixture(t);
   const response = await fetch(f.base + '/module-icons/jellyfin.png');
@@ -122,6 +146,67 @@ test('mock validates and persists SSH/DNS settings, including server errors and 
   const changed = await f.request('settings', 'POST', {password: 'new-demo-password', currentPassword: 'demo'}); assert.equal(changed.status, 200); assert.ok(changed.headers.get('set-cookie'));
   assert.equal((await f.request('status')).status, 401);
 });
+
+test('the Paper server settings and version picker follow the Minecraft module', async t => {
+  const f = await fixture(t);
+  // While the EULA is unaccepted the run script exits, so the card shows the crash loop.
+  let mc = (await f.request('modules')).data.apps.find(a => a.id === 'minecraft');
+  assert.equal(mc.state, 'backoff');
+  assert.equal(mc.server.eula, false);
+  assert.equal(mc.server.javaMajor, 25);
+  assert.equal(mc.server.hasWorld, false);
+  assert.ok(mc.notice.includes('EULA'));
+  assert.equal((await f.request('modules/minecraft/server')).data.memoryMb, 1024);
+  const versions = await f.request('modules/minecraft/versions');
+  assert.equal(versions.status, 200);
+  assert.equal(versions.data.currentVersion, '26.3');
+  assert.equal(versions.data.javaMajor, 25);
+  assert.ok(versions.data.versions.includes('1.21.4'));
+  assert.ok(versions.data.versions.includes('1.17.1'));
+  // Out-of-range and wrong-typed values are refused, like MinecraftCore.parsePatch/apply.
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {memoryMb: 4096})).status, 400);
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {memoryMb: '1024'})).status, 400);
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {players: 0})).status, 400);
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {players: 5.5})).status, 400);
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {acceptEula: 'yes'})).status, 400);
+  assert.equal((await f.request('modules/minecraft/server', 'POST', {motd: 'x'.repeat(60)})).status, 400);
+  assert.equal((await f.request('modules/minecraft/version', 'POST', {version: '1.16.5'})).status, 400);
+  assert.equal((await f.request('modules/minecraft/version', 'POST', {version: '26.3-rc-3'})).status, 400);
+  // Accepting only the EULA does not ask for a restart; the supervisor starts the server on its own.
+  const accepted = await f.request('modules/minecraft/server', 'POST', {acceptEula: true});
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.data.eula, true);
+  assert.equal(accepted.data.restart, false);
+  // Saving settings while running reports a needed restart.
+  const saved = await f.request('modules/minecraft/server', 'POST', {memoryMb: 1536, players: 12, onlineMode: false, motd: '  A12 world  '});
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.eula, true);
+  assert.equal(saved.data.memoryMb, 1536);
+  assert.equal(saved.data.players, 12);
+  assert.equal(saved.data.onlineMode, false);
+  assert.equal(saved.data.motd, 'A12 world');
+  assert.equal(saved.data.restart, true);
+  mc = (await f.request('modules')).data.apps.find(a => a.id === 'minecraft');
+  assert.equal(mc.state, 'running');
+  assert.equal(mc.server.eula, true);
+  assert.equal(mc.notice, undefined);
+  // Switching Paper versions runs as a job and updates version + javaMajor without dropping settings.
+  const sw = await f.request('modules/minecraft/version', 'POST', {version: '1.21.4'});
+  assert.equal(sw.status, 200);
+  assert.equal(sw.data.job, true);
+  await f.waitFor('job', j => !j.running);
+  mc = (await f.request('modules')).data.apps.find(a => a.id === 'minecraft');
+  assert.equal(mc.server.version, '1.21.4-100');
+  assert.equal(mc.server.javaMajor, 21);
+  assert.equal(mc.server.memoryMb, 1536);
+  // Without the module there is nothing to configure; removal finishes as a job.
+  await f.request('modules/minecraft/remove', 'POST', {deleteData: true});
+  await f.waitFor('modules', d => !d.apps.find(a => a.id === 'minecraft')?.installed);
+  assert.equal((await f.request('modules/minecraft/server')).status, 404);
+  assert.equal((await f.request('modules/minecraft/versions')).status, 404);
+  assert.equal((await f.request('modules/minecraft/version', 'POST', {version: '26.3'})).status, 404);
+});
+
 test('Mosquitto keeps its connection credentials out of polled status', async t => {
   const f = await fixture(t);
   const route = 'modules/mosquitto/connection';

@@ -72,6 +72,16 @@ test('stamp apps match their single source of truth', () => {
         assert.doesNotMatch(app.install, /> "\$D\/configuration\.yaml(\.tmp)?"/, 'zigbee2mqtt must not create configuration.yaml itself');
         assert.match(app.install, /while \[ ! -s "\$D\/configuration\.yaml" \]/);
       }
+      if (app.id === 'filex') {
+        const ver = /^VER=(\S+)$/m.exec(app.install)?.[1];
+        assert.equal(app.update.target, ver, 'filex update.target must match VER in install script');
+        assert.ok(app.install.includes(app.update.file), 'filex install script must write update.file');
+        assert.ok(app.arches?.length, 'filex lists the CPUs it has builds for');
+        for (const a of app.arches) {
+          const line = new RegExp(`^\\s+${archMap[a]}\\)\\s.*\\bSUM=([0-9a-f]{64})\\b`, 'm');
+          assert.ok(line.test(app.install), `filex install script pins a SHA-256 for ${a}`);
+        }
+      }
     }
   }
 });
@@ -83,4 +93,14 @@ test('pypi apps declare package and venv matching install script', () => {
     assert.ok(app.install.includes(app.update.venv), `${app.id} install script must create ${app.update.venv}`);
     assert.ok(app.install.includes(app.update.package), `${app.id} install script must install ${app.update.package}`);
   }
+});
+
+test('minecraft pins default Paper install and routes upgrades through the version picker', () => {
+  const minecraft = catalog.find(a => a.id === 'minecraft');
+  assert.ok(minecraft, 'minecraft catalog entry missing');
+  assert.equal(minecraft.update.kind, 'manual', 'minecraft uses user-selected versions instead of forced stamp updates');
+  assert.ok(/^VER=(\S+)$/m.test(minecraft.install), 'minecraft install script pins a default VER');
+  assert.ok(/^SUM=([0-9a-f]{64})$/m.test(minecraft.install), 'minecraft install script pins a SHA-256');
+  assert.ok(/^apk add --no-cache openjdk25-jre-headless/m.test(minecraft.install), 'minecraft default install uses Java 25');
+  assert.ok(minecraft.run.join(' ').includes('/opt/homedroid-paper/.java'), 'minecraft run selects Java via .java');
 });

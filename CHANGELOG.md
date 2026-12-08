@@ -3,6 +3,35 @@
 What changed in each Homedroid release, newest first. Each release also has fuller notes in
 [`docs/releases`](docs/releases) and on the [releases page](https://github.com/sudiptacmd/homedroid/releases).
 
+## 1.0.0
+
+- First stable release: everything from the 0.9 betas.
+- Minecraft: choose the Paper version, with the matching Java 17, 21 or 25 runtime, and accept the EULA from the module card.
+- Fix Immich's Valkey crash-loop on ARM64 kernels with the copy-on-write bug.
+- Fix Syncthing's web UI hanging on Android.
+- Add Arabic to the phone app, Direct Share and module search.
+
+See the [1.0.0 release notes](docs/releases/v1.0.0.md).
+
+## 0.9.8.2 beta
+
+- Direct Share sends a batch with one acceptance and can receive large files in Safari over HTTPS.
+- Support Android 9 and add filex for share links, file requests and WebDAV.
+- Add a Minecraft Java Edition 1.21.4 server with Paper for 64-bit phones.
+- Repair Jellyfin artwork dependencies and first login for Radarr, Sonarr and Prowlarr.
+- Keep Android responsive during server shutdown and restore Windows 10 Desktop startup.
+- Show the total GitHub app downloads on the website.
+
+See the [0.9.8.2 release notes](docs/releases/v0.9.8.2-beta.md).
+
+## 0.9.8.1 beta
+
+- **Direct Share:** browsers with the sharing page open can discover one another on the LAN
+  and transfer files without a dashboard login. Plain HTTP works on a trusted LAN, with
+  file data encrypted by WebRTC and a notice about device identity.
+
+See the [0.9.8.1 release notes](docs/releases/v0.9.8.1-beta.md).
+
 ## 0.9.8 beta
 
 - **Direct Share:** pair browsers with a one-time invitation and send files over an encrypted,

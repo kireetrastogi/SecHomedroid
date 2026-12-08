@@ -34,10 +34,14 @@
     .muted { color: var(--muted); }
     .error { color: var(--error); }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    #status:empty, #note:empty { display: none; }
+    #status:empty, #note:empty, #deviceName:empty { display: none; }
+    #peerList button { text-align: start; }
+    #lanHttp { font-size: .875rem; max-width: 36rem; }
     #status, #note { font-weight: 600; }
     input[type=file] { display: block; max-width: 100%; width: 100%; }
-    .file-name, #download { overflow-wrap: anywhere; font-weight: 620; }
+    .file-name, #inFiles, #downloadList a { overflow-wrap: anywhere; }
+    .file-name { font-weight: 620; }
+    #downloadList { margin-bottom: .65rem; }
     progress { width: 100%; height: .7rem; border: 0; border-radius: 1rem; overflow: hidden; background: var(--track); color: var(--accent); }
     progress::-webkit-progress-bar { background: var(--track); }
     progress::-webkit-progress-value { background: var(--accent); }
@@ -50,8 +54,15 @@
   <main>
     <h1 data-copy="title"></h1>
     <p class="lead" data-copy="lead"></p>
+    <p id="lanHttp" class="muted" data-copy="lanHttp" hidden></p>
     <section class="card" id="pairing">
-      <p id="status" role="status" aria-live="polite"></p>
+      <div id="lobby" class="block" hidden>
+        <h2 data-copy="devices"></h2>
+        <p id="deviceName" class="muted"></p>
+        <p id="discoveryStatus" role="status" class="muted"></p>
+        <div id="peerList" class="row"></div>
+      </div>
+      <p id="status" class="block" role="status" aria-live="polite"></p>
       <div id="invitation" class="block" hidden>
         <label for="inviteLink" data-copy="inviteLabel"></label>
         <div class="row"><input id="inviteLink" readonly autocomplete="off" spellcheck="false" dir="ltr"><button id="copy" type="button" data-copy="copy"></button></div>
@@ -78,6 +89,7 @@
       <div id="incoming" class="block" hidden>
         <h2 data-copy="receiveTitle"></h2>
         <p id="inName" class="file-name"></p>
+        <ul id="inFiles" hidden></ul>
         <progress id="inProgress" value="0" max="1" hidden></progress>
         <p id="inDetail" class="muted"></p>
         <div class="row" id="respond" hidden>
@@ -85,7 +97,10 @@
           <button id="decline" type="button" data-copy="decline"></button>
         </div>
       </div>
-      <div id="downloadBlock" class="block" hidden><a id="download" class="button primary"></a></div>
+      <div id="downloadBlock" class="block" hidden>
+        <div id="downloadList" class="row"></div>
+        <button id="clearDownloads" type="button" data-copy="clearDownloads"></button>
+      </div>
       <p id="note" class="block" role="status" aria-live="polite"></p>
     </section>
   </main>

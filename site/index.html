@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Homedroid: turn an old Android phone into a home server, no root</title>
-<meta name="description" content="Turn an old Android phone into a home server with Homedroid. No root: Jellyfin, NAS, local AI, Dock mode, MacroPads and a wireless webcam. Free 0.9.7 beta.">
+<meta name="description" content="Turn an old Android phone into a home server with Homedroid. Run a personal file server, home NAS, or lightweight internal web apps without root.">
 <link rel="canonical" href="https://homedroid.seltiv.com/">
 <link rel="alternate" hreflang="en" href="https://homedroid.seltiv.com/">
 <link rel="alternate" hreflang="pt-BR" href="https://homedroid.seltiv.com/pt-br/">
@@ -13,15 +13,15 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Homedroid">
 <meta property="og:title" content="Homedroid: turn an old Android phone into a home server, no root">
-<meta property="og:description" content="Turn an old Android phone into a home server with Homedroid. No root: Jellyfin, NAS, local AI, Dock mode, MacroPads and a wireless webcam. Free 0.9.7 beta.">
+<meta property="og:description" content="Turn an old Android phone into a home server with Homedroid. Run a personal file server, home NAS, or lightweight internal web apps without root.">
 <meta property="og:url" content="https://homedroid.seltiv.com/">
 <meta property="og:image" content="https://homedroid.seltiv.com/img/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="Homedroid 0.9.7 beta: an old Android phone running a home server and web dashboard">
+<meta property="og:image:alt" content="Homedroid 1.0.0: an old Android phone running a home server and web dashboard">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Homedroid: turn an old Android phone into a home server, no root">
-<meta name="twitter:description" content="Turn an old Android phone into a home server with Homedroid. No root: Jellyfin, NAS, local AI, Dock mode, MacroPads and a wireless webcam. Free 0.9.7 beta.">
+<meta name="twitter:description" content="Turn an old Android phone into a home server with Homedroid. Run a personal file server, home NAS, or lightweight internal web apps without root.">
 <meta name="twitter:image" content="https://homedroid.seltiv.com/img/social-preview.png">
 <meta name="twitter:image:alt" content="Homedroid phone app and web dashboard">
 <link rel="icon" type="image/svg+xml" href="/img/homedroid-mark.svg">
@@ -37,9 +37,9 @@
   "@context": "https://schema.org",
   "@type": "WebPage",
   "name": "Homedroid: turn an old Android phone into a home server, no root",
-  "description": "Turn an old Android phone into a home server with Homedroid. No root: Jellyfin, NAS, local AI, Dock mode, MacroPads and a wireless webcam. Free 0.9.7 beta.",
+  "description": "Turn an old Android phone into a home server with Homedroid. Run a personal file server, home NAS, or lightweight internal web apps without root.",
   "url": "https://homedroid.seltiv.com/",
-  "dateModified": "2026-12-01",
+  "dateModified": "2026-12-06",
   "isPartOf": {
     "@id": "https://homedroid.seltiv.com/#website"
   }
@@ -52,8 +52,8 @@
   "@id": "https://homedroid.seltiv.com/#app",
   "name": "Homedroid",
   "url": "https://homedroid.seltiv.com/",
-  "softwareVersion": "0.9.7-beta",
-  "operatingSystem": "Android 10 or newer",
+  "softwareVersion": "1.0.0",
+  "operatingSystem": "Android 9 or newer",
   "applicationCategory": "UtilitiesApplication",
   "license": "https://github.com/sudiptacmd/homedroid/blob/main/LICENSE",
   "offers": {
@@ -61,7 +61,7 @@
     "price": "0",
     "priceCurrency": "USD"
   },
-  "downloadUrl": "https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.7-beta",
+  "downloadUrl": "https://github.com/sudiptacmd/homedroid/releases/tag/v1.0.0",
   "screenshot": "https://homedroid.seltiv.com/media/dashboard-overview.webp",
   "author": {
     "@id": "https://homedroid.seltiv.com/#author"
@@ -92,7 +92,7 @@
   "@id": "https://homedroid.seltiv.com/desktop/#app",
   "name": "Homedroid Desktop",
   "url": "https://homedroid.seltiv.com/desktop/",
-  "softwareVersion": "0.9.7-beta",
+  "softwareVersion": "1.0.0",
   "operatingSystem": [
     "Linux",
     "Windows",
@@ -105,7 +105,7 @@
     "price": "0",
     "priceCurrency": "USD"
   },
-  "downloadUrl": "https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.7-beta",
+  "downloadUrl": "https://github.com/sudiptacmd/homedroid/releases/tag/v1.0.0",
   "screenshot": "https://homedroid.seltiv.com/media/phone-macropads-oled.webp",
   "author": {
     "@id": "https://homedroid.seltiv.com/#author"
@@ -116,150 +116,6 @@
     "Experimental Windows 11 virtual camera",
     "Local MJPEG stream for OBS",
     "MacroPads desktop actions"
-  ]
-}
-</script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "What is Homedroid?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Homedroid is a free, open-source Android home server app. Install one APK on an old Android phone to run Jellyfin, file storage, web apps and other services, then manage them from a browser on port 8800."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does Homedroid need root or Termux?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Homedroid runs as an ordinary Android app. It bundles its own tools and uses proot for apps that need Alpine Linux. You do not need root, Termux or a replacement Android ROM."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does Homedroid collect any data?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "No. Homedroid has no analytics, tracking, crash reporting or accounts, and sends nothing about you, your phone or your files anywhere. It only connects to the internet for features you turn on, such as downloading apps or models, your own tunnel, Tailscale or dynamic DNS, and checking GitHub's public release list for updates. The source code is open, so you can verify every connection."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Which phones can run Homedroid?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Android 10 or newer is required. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich and local llama.cpp models need one. Leave storage for the apps and media you install."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How much RAM does Homedroid need?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Homedroid itself uses about 75 MB. Each module adds its own share: SSH about 10 MB, Jellyfin 200–450 MB, Radarr and Sonarr about 200–300 MB each, Immich 0.8–1.5 GB. A 3 GB phone runs the file server, Jellyfin, qBittorrent and a few small services; the media automation set wants 4 GB, and Immich or a local AI model 6 GB or more. Modules you turn off use nothing."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I install other Linux software?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes. Homedroid includes Alpine Linux, so you can install packages from Alpine's repository with apk. Open Terminal in the dashboard, choose Alpine Linux and run, for example, apk add python3 git. Over SSH, type alpine first. Packages stay installed through restarts and Homedroid updates."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I leave an old phone plugged in as a server?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Use a phone with a healthy battery and keep it ventilated. Stop using a swollen or damaged battery. Watch temperature under load, reduce heavy jobs if it gets hot, and use the manufacturer’s charge limit if available. Homedroid does not add charge limiting without root. Dock mode’s OLED care reduces static screen exposure; it cannot guarantee against burn-in."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How do I access the server away from home?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Use Tailscale for private access from your own devices, or Cloudflare Tunnel to publish a service at an HTTPS hostname. Both work behind CGNAT without router port forwarding. The direct LAN dashboard uses plain HTTP, so use it only on a trusted network."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How does an old phone compare with a Raspberry Pi?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "A phone you already own includes a screen, camera, Wi-Fi and battery. A Raspberry Pi is a better fit for GPIO, USB radios and full Linux administration. Homedroid runs inside Android’s app sandbox, with proot overhead for Linux apps and no privileged ports or raw hardware access."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Is Homedroid free and open source?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes. Homedroid and Homedroid Desktop are free software under GPL-3.0. There is no Homedroid subscription. Optional cloud services, domains and hardware may have their own costs. Source and release downloads are on GitHub."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How do I use my phone as a webcam on Linux, Windows or macOS?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Pair Homedroid Desktop with the phone and enable Desktop webcam access on the phone. Linux uses v4l2loopback; Windows 11 has an experimental virtual camera. All platforms can send the local MJPEG stream at http://127.0.0.1:8891/stream to OBS. macOS and Windows 10 use OBS for virtual camera output."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "How do MacroPads work?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "MacroPads is a customizable button grid on the phone. The paired Homedroid Desktop program receives actions and runs hotkeys, media controls, text, apps and URLs on the computer. Shell commands are refused until you enable Allow commands on the computer. Phone-side HTTP buttons can call Home Assistant webhooks."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does my data stay on the phone?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Files and local AI inference stay on your hardware. Cloud AI sends the prompts you choose to the configured provider; tunnels and remote access use the services you enable. The dashboard password, tunnel keys and other stored secrets are encrypted with Android Keystore. LAN HTTP is not encrypted."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Does Jellyfin use hardware transcoding on Android?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Homedroid connects Jellyfin to Android MediaCodec for H.264 and HEVC encoding where the phone supports them. Decoding, scaling, subtitle burn-in and HDR tone mapping still run in software. Performance depends on the phone and video format."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can AdGuard Home use the normal DNS port?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Android does not let an unrooted app bind port 53, so AdGuard Home listens on 1053. Homedroid’s Tailscale integration forwards tailnet DNS port 53 to it. A router that supports a custom upstream DNS port can also use it."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can I run a mail server on an Android phone with Homedroid?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Yes, with caveats. Install Mail server (Stalwart) from the app catalog and follow the guided setup in the dashboard. It lists the DNS records to copy, runs health checks and shows the IMAP and SMTP settings for your mail apps. Many home internet providers block port 25, and some give you no public address, so you may need to send through a relay such as Mailgun or Amazon SES, or receive through a small VPS. Phones with 2 GB of RAM or less may struggle."
-      }
-    },
-    {
-      "@type": "Question",
-      "name": "Can the phone share its internet connection like a Wi-Fi repeater?",
-      "acceptedAnswer": {
-        "@type": "Answer",
-        "text": "Partly. The Wi-Fi repeater creates a Wi-Fi Direct network and runs a built-in proxy: HTTP and HTTPS on port 8282, SOCKS5 on 8284 and a PAC file on 8283. Join by scanning a QR code, then point the device's proxy setting at the phone. It is proxy-based, so browsers and many apps work, but games, calls, VPN clients and apps that ignore proxy settings do not. Speed is a fraction of your line speed."
-      }
-    }
   ]
 }
 </script>
@@ -289,7 +145,7 @@
       "@type": "HowToStep",
       "position": 1,
       "name": "Install the APK",
-      "text": "Download the 0.9.7 beta APK for your phone. Allow installation from your browser or file manager, then open Homedroid.",
+      "text": "Download the 1.0.0 APK for your phone. Allow installation from your browser or file manager, then open Homedroid.",
       "url": "https://homedroid.seltiv.com/#start"
     },
     {
@@ -340,7 +196,7 @@
 <header class="header">
 <div class="nav wrap">
 <a class="brand" href="/" aria-label="Homedroid home">
-<img src="/img/homedroid-mark.svg" width="32" height="32" alt="">Homedroid<span class="beta">BETA</span>
+<img src="/img/homedroid-mark.svg" width="32" height="32" alt="">Homedroid
 </a>
 <nav aria-label="Main">
 <a href="/guides/">Guides</a>
@@ -349,7 +205,7 @@
 <a href="/desktop/">Desktop</a>
 <a href="/faq/">FAQ</a>
 <details class="nav-language">
-<summary aria-label="Language: English">EN <span aria-hidden="true">⌄</span></summary>
+<summary aria-label="Language: English">EN</summary>
 <div class="nav-language-options">
 <a href="/" lang="en" aria-current="page">English</a>
 <a href="/pt-br/" lang="pt-BR">Português (Brasil)</a>
@@ -366,18 +222,18 @@
 <div class="hero-copy">
 <a class="release-pill" href="#new">
 <span class="status-dot">
-</span> 0.9.7 beta is here <span aria-hidden="true">↗</span>
+</span> 1.0.0 is here <span aria-hidden="true">↗</span>
 </a>
 <h1>Turn your old<br>Android phone<br>into a <em>home server.</em>
 </h1>
-<p class="lead">Homedroid runs Jellyfin, your files, web apps and local AI on the phone you already own. One APK, a web dashboard, no root.</p>
+<p class="lead">Share files on your home network without leaving a PC on 24/7, back up your photos, or host lightweight web apps for your team. One APK, a web dashboard, no root.</p>
 <div class="actions">
 <a class="button primary" href="#download">Download for Android <span aria-hidden="true">↓</span>
 </a>
 <a class="button" href="#tour">Explore the dashboard <span aria-hidden="true">↗</span>
 </a>
 </div>
-<p class="fine">Android 10+ · Free &amp; open source · No Termux needed · <a href="#privacy">No telemetry</a></p>
+<p class="fine">Android 9+ · Free &amp; open source · No Termux needed · <a href="#privacy">No telemetry</a></p>
 </div>
 <div class="hero-visual">
 <div class="browser-frame">
@@ -412,6 +268,7 @@
 <li><img src="/img/apps/stalwart.svg" alt="Stalwart mail server" title="Stalwart mail server" width="28" height="28" loading="lazy" decoding="async"></li>
 <li><img src="/img/apps/syncthing.svg" alt="Syncthing" title="Syncthing" width="28" height="28" loading="lazy" decoding="async"></li>
 <li><img src="/img/apps/vaultwarden.svg" alt="Vaultwarden" title="Vaultwarden" width="28" height="28" loading="lazy" decoding="async"></li>
+<li><img src="/img/apps/filex.svg" alt="filex" title="filex" width="28" height="28" loading="lazy" decoding="async"></li>
 <li><img src="/img/apps/llamacpp.svg" alt="llama.cpp" title="llama.cpp" width="28" height="28" loading="lazy" decoding="async"></li>
 <li><img src="/img/apps/caddy.svg" alt="Caddy" title="Caddy" width="28" height="28" loading="lazy" decoding="async"></li>
 <li><img src="/img/apps/cloudflare.svg" alt="Cloudflare Tunnel" title="Cloudflare Tunnel" width="28" height="28" loading="lazy" decoding="async"></li>
@@ -420,6 +277,31 @@
 </ul>
 </div>
 </div>
+<section class="wrap section" aria-labelledby="use-cases-heading">
+<div class="section-head"><h2 id="use-cases-heading">Use an old Android phone as a file server, media server, or app host</h2></div>
+<div class="feature-grid">
+<article class="feature">
+<h3>A personal file server without a PC running 24/7</h3>
+<p>Turn an old Android phone into a home NAS for documents, photos, and backups. Access your files on your home network without paying to keep a desktop PC powered on around the clock.</p>
+</article>
+<article class="feature">
+<h3>A second life for spare Android phones</h3>
+<p>Give the phone collecting dust in a drawer a new job as a home server for file sharing, Jellyfin, or photo backups.</p>
+</article>
+<article class="feature">
+<h3>Self-hosted tools for small teams</h3>
+<p>Run lightweight internal web apps, team dashboards, and intranet pages for your small business on a spare Android phone. Your team can open them in a browser on the office network.</p>
+</article>
+</div>
+</section>
+<section class="wrap community-preview" id="community" aria-labelledby="community-heading">
+<img src="/media/community/basicdadtech.webp" width="640" height="360" alt="" loading="lazy" decoding="async">
+<div>
+<h2 id="community-heading">Homedroid in the community</h2>
+<p>See how creators use Homedroid to turn spare Android phones into home servers.</p>
+<a href="/community/">See all creator videos <span aria-hidden="true">↗</span></a>
+</div>
+</section>
 <section class="wrap privacy-band" id="privacy">
 <div>
 <span class="eyebrow">ZERO TELEMETRY</span>
@@ -433,9 +315,9 @@
 </section>
 <section class="wrap new-band" id="new">
 <div>
-<span class="eyebrow">WHAT’S NEW / 0.9.6 BETA</span>
+<span class="eyebrow">WHAT’S NEW / 1.0</span>
 <h2>More useful on the desk.<br>More capable under it.</h2>
-<a href="https://github.com/sudiptacmd/homedroid/blob/main/docs/releases/v0.9.7-beta.md">Read the release notes <span aria-hidden="true">↗</span>
+<a href="https://github.com/sudiptacmd/homedroid/blob/main/docs/releases/v1.0.0.md">Read the release notes <span aria-hidden="true">↗</span>
 </a>
 </div>
 <div class="new-items">
@@ -451,7 +333,7 @@
 <strong>Your own mail server.</strong> Install Stalwart, follow the guided setup, copy the DNS records and check the result. Home providers often block port 25, so a relay may be needed.</p>
 <p>
 <strong>A Wi-Fi repeater.</strong> The phone hosts a Wi-Fi Direct network and devices connect through its built-in HTTP, SOCKS5 or PAC proxy. Join with a QR code. Apps that ignore proxy settings will not work.</p>
-<p class="fine">Point releases 0.9.6.1 to 0.9.7: local AI starts on Android 17; deleting an app’s library needs the word “delete” typed; installed apps show whether an update is really available, with Check for updates and Update all; Tailscale now starts on Android 11+ phones that block the network interface list, and the dashboard sidebar scrolls without a heavy scrollbar and uses wide screens better.</p>
+<p class="fine">Point releases 0.9.6.1 to 1.0.0: local AI starts on Android 17; deleting an app’s library needs the word “delete” typed; installed apps show whether an update is really available, with Check for updates and Update all; Tailscale now starts on Android 11+ phones that block the network interface list, and the dashboard sidebar scrolls without a heavy scrollbar and uses wide screens better.</p>
 <p class="fine">Also fixed in 0.9.6: DNS-related app install failures, configurable SSH ports, and app updates from the dashboard. The PC webcam gets camera controls (zoom, torch, focus, exposure), and MacroPads can wear your own background, font and icons.</p>
 </div>
 </section>
@@ -474,7 +356,8 @@
 <span class="eyebrow">02 / YOUR FILES</span>
 <h3>A NAS for USB drives and SD cards</h3>
 <p>Browse, upload and stream files in the dashboard, mount storage over SFTP, or sync folders across your devices with Syncthing. Choose storage per app; databases stay on internal storage.</p>
-<p>Direct Share sends files over an encrypted connection between browsers on the same network. Open the dashboard over trusted HTTPS to create a one-time invitation.</p>
+<p>Choose who to send to in Direct Share, select your files, and let the recipient accept once. Files travel directly between browsers over an encrypted connection. Use a trusted HTTPS address when receiving large files in Safari.</p>
+<p>Host a Minecraft Java Edition server with Paper on a 64-bit phone. Pick your Paper version, accept the Minecraft EULA from the module card, and the server starts on its own. Connect from Minecraft on port 25565.</p>
 <span class="feature-meta">USB OTG · microSD · SFTP · Syncthing</span>
 </article>
 <article class="feature">
@@ -546,6 +429,8 @@
 </div>
 <p>A phone with 3 GB of RAM runs the file server, Jellyfin, qBittorrent and a few small services comfortably. The whole media automation set wants 4 GB; Immich or a local AI model want 6 GB or more. Modules you turn off use nothing.</p>
 </div>
+<details class="homepage-details">
+<summary>See memory and CPU by module</summary>
 <div class="table-scroll">
 <table class="needs">
 <caption>Typical memory while running and CPU while busy. Idle figures measured on an emulator; Homedroid itself takes about 75 MB.</caption>
@@ -712,14 +597,29 @@
 <td><span class="cpu low">low</span></td>
 <td>About 32 MB idle; rises briefly during Argon2 logins or vault sync.</td>
 </tr>
+<tr>
+<th scope="row">filex</th>
+<td>70–200 MB</td>
+<td><span class="cpu medium">medium</span></td>
+<td>About 70 MB idle. After large uploads, indexing for search and making thumbnails keep a core busy for a while.</td>
+</tr>
+<tr>
+<th scope="row">Minecraft (Paper)</th>
+<td>up to 1 GB heap + Java overhead</td>
+<td><span class="cpu high">high</span></td>
+<td>World generation raises CPU use. The Java heap is limited to 1 GB by default.</td>
+</tr>
 </tbody>
 </table>
 </div>
 <p class="fine">The dashboard shows the same figures on each module card, and the phone app on each app.</p>
+</details>
 </section>
 <section class="tour-section" id="tour">
 <div class="wrap section">
-<div class="section-head"><div><span class="eyebrow">THE WEB DASHBOARD</span><h2>Every page, from one browser.</h2></div><p>Check the phone, install apps and manage your server. Explore all 21 pages below, grouped like the sidebar, or follow a <a href="/guides/">video setup guide</a>.</p></div>
+<div class="section-head"><div><span class="eyebrow">THE WEB DASHBOARD</span><h2>Every page, from one browser.</h2></div><p>Check the phone, install apps and manage your server. Follow a <a href="/guides/">video setup guide</a> or open the full dashboard tour below.</p></div>
+<details class="homepage-details">
+<summary>Explore all 21 dashboard pages</summary>
 <nav class="tour-jump" aria-label="Dashboard tour groups"><a href="#tour-overview">Overview</a><a href="#tour-apps">Apps &amp; services</a><a href="#tour-data">Files &amp; data</a><a href="#tour-network">Network &amp; access</a><a href="#tour-devices">Devices</a><a href="#tour-assistants">AI &amp; assistants</a><a href="#tour-settings">Settings</a></nav>
 <section class="tour-group" aria-labelledby="tour-overview"><h3 id="tour-overview">Overview</h3>
 <div class="gallery" data-gallery>
@@ -910,6 +810,7 @@
 </figure>
 </div>
 <p class="fine">Dashboard screenshots use demo data. Video guides include written steps and requirements.</p>
+</details>
 </div>
 </section>
 <section class="wrap section">
@@ -941,6 +842,8 @@
 </figure>
 </div>
 </section>
+<details class="homepage-details">
+<summary class="wrap">Explore Dock mode, MacroPads and the desktop webcam</summary>
 <section class="wrap section dock-show" id="dock">
 <div class="section-head">
 <div>
@@ -1003,44 +906,45 @@
 </div>
 <p>Linux uses v4l2loopback. Windows 11 virtual camera support is experimental. On macOS and Windows 10, use the local stream in OBS and start OBS Virtual Camera. macOS input is experimental and has not been tested on hardware.</p>
 <div class="downloads">
-<a class="download" data-os="linux" href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-desktop-v0.9.7-beta-linux-x86_64.tar.gz">
+<a class="download" data-os="linux" href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-desktop-v1.0.0-linux-x86_64.tar.gz">
 <span>Linux</span>
 <strong>x86_64 <span aria-hidden="true">↗</span>
 </strong>
-<small>tar.gz · <span class="os-hint">0.9.7 beta</span>
+<small>tar.gz · <span class="os-hint">1.0.0</span>
 </small>
 </a>
-<a class="download" data-os="linux" href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-desktop-v0.9.7-beta-linux-aarch64.tar.gz">
+<a class="download" data-os="linux" href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-desktop-v1.0.0-linux-aarch64.tar.gz">
 <span>Linux</span>
 <strong>ARM64 <span aria-hidden="true">↗</span>
 </strong>
-<small>tar.gz · <span class="os-hint">0.9.7 beta</span>
+<small>tar.gz · <span class="os-hint">1.0.0</span>
 </small>
 </a>
-<a class="download" data-os="windows" href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-desktop-v0.9.7-beta-windows-x86_64.zip">
+<a class="download" data-os="windows" href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-desktop-v1.0.0-windows-x86_64.zip">
 <span>Windows</span>
 <strong>x86_64 <span aria-hidden="true">↗</span>
 </strong>
-<small>zip · <span class="os-hint">0.9.7 beta</span>
+<small>zip · <span class="os-hint">1.0.0</span>
 </small>
 </a>
-<a class="download" data-os="macos" href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-desktop-v0.9.7-beta-macos-universal.tar.gz">
+<a class="download" data-os="macos" href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-desktop-v1.0.0-macos-universal.tar.gz">
 <span>macOS</span>
 <strong>Universal <span aria-hidden="true">↗</span>
 </strong>
-<small>tar.gz · <span class="os-hint">0.9.7 beta</span>
+<small>tar.gz · <span class="os-hint">1.0.0</span>
 </small>
 </a>
 </div>
 <p class="fine" id="os-note">Choose your operating system and CPU. All four downloads stay available.</p>
 <div class="actions">
-<a class="button primary" href="https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.7-beta">Get Homedroid Desktop <span aria-hidden="true">↓</span>
+<a class="button primary" href="https://github.com/sudiptacmd/homedroid/releases/tag/v1.0.0">Get Homedroid Desktop <span aria-hidden="true">↓</span>
 </a>
 <a href="/desktop/">Webcam setup and platform notes <span aria-hidden="true">↗</span>
 </a>
 </div>
 </div>
 </section>
+</details>
 <section class="wrap section" id="compare">
 <div class="section-head">
 <div>
@@ -1049,51 +953,6 @@
 </div>
 <p>If you already have a healthy spare phone, try it. If your project needs GPIO, USB radios or unrestricted Linux, a Pi makes more sense.</p>
 </div>
-<div class="table-scroll">
-<table>
-<caption>Old Android phone with Homedroid vs Raspberry Pi 5</caption>
-<thead>
-<tr>
-<th scope="col">What matters</th>
-<th scope="col">Old phone + Homedroid</th>
-<th scope="col">Raspberry Pi 5</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<th scope="row">Starting point</th>
-<td>Reuse an Android 10+ phone; install an APK</td>
-<td>A board, power supply, storage and an OS</td>
-</tr>
-<tr>
-<th scope="row">Screen, camera, battery</th>
-<td>Already in the phone, if still healthy</td>
-<td>Separate accessories</td>
-</tr>
-<tr>
-<th scope="row">Storage &amp; networking</th>
-<td>USB OTG / microSD where supported; usually Wi-Fi</td>
-<td>USB 3, microSD, Gigabit Ethernet, PCIe via adapter</td>
-</tr>
-<tr>
-<th scope="row">Hardware access</th>
-<td>Android sandbox; no GPIO or USB radios for Home Assistant</td>
-<td>40-pin header and full Linux hardware access</td>
-</tr>
-<tr>
-<th scope="row">Linux apps</th>
-<td>proot adds overhead to system calls</td>
-<td>Native Linux; more control over the OS</td>
-</tr>
-<tr>
-<th scope="row">Best fit</th>
-<td>Media, files, small web apps, webcam, desk clock</td>
-<td>Hardware projects and a general-purpose Linux server</td>
-</tr>
-</tbody>
-</table>
-</div>
-<p class="fine">Hardware varies by phone. No blanket speed or power claim here. Raspberry Pi details: <a href="https://www.raspberrypi.com/products/raspberry-pi-5/">official Raspberry Pi 5 specifications</a>.</p>
 <a href="/compare/">Read the home server comparison <span aria-hidden="true">↗</span>
 </a>
 </section>
@@ -1104,7 +963,7 @@
 <li>
 <span>01</span>
 <h3>Install the APK</h3>
-<p>Download the 0.9.7 beta APK for your phone. Allow installation from your browser or file manager, then open Homedroid.</p>
+<p>Download the 1.0.0 APK for your phone. Allow installation from your browser or file manager, then open Homedroid.</p>
 </li>
 <li>
 <span>02</span>
@@ -1130,23 +989,24 @@
 </div>
 </section>
 <section class="wrap section download-section" id="download">
-<span class="eyebrow">HOMEDROID 0.9.7 BETA</span>
+<span class="eyebrow">HOMEDROID 1.0.0</span>
 <h2>Give the old phone<br>something to do.</h2>
-<p>Android 10+, no root. Per-ABI APKs are about 50 to 60 MB and the universal APK is larger. Apps and AI models download separately.</p>
+<p>Android 9+, no root. Per-ABI APKs are about 50 to 60 MB and the universal APK is larger. Apps and AI models download separately.</p>
 <div class="actions">
-<a class="button primary" href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-0.9.7-beta-arm64-v8a.apk">Download APK · ARM64 <span aria-hidden="true">↓</span>
+<a class="button primary" href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-1.0.0-arm64-v8a.apk">Download APK · ARM64 <span aria-hidden="true">↓</span>
 </a>
 <a class="button star-button" href="https://github.com/sudiptacmd/homedroid">★ Star on GitHub<span class="star-count" data-stars hidden></span>
 </a>
 </div>
+<p class="fine" data-release-downloads hidden><strong></strong> total app downloads on GitHub</p>
 <div class="apk-alternatives">
-<a href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-0.9.7-beta-armeabi-v7a.apk">32-bit ARM</a>
-<a href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-0.9.7-beta-x86_64.apk">x86_64 / emulators</a>
-<a href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/homedroid-0.9.7-beta-universal.apk">Universal APK</a>
-<a href="https://github.com/sudiptacmd/homedroid/releases/download/v0.9.7-beta/SHA256SUMS">SHA256SUMS</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-1.0.0-armeabi-v7a.apk">32-bit ARM</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-1.0.0-x86_64.apk">x86_64 / emulators</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/homedroid-1.0.0-universal.apk">Universal APK</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/download/v1.0.0/SHA256SUMS">SHA256SUMS</a>
 </div>
 <p class="fine star-ask">Homedroid is free and open source. If it gave your old phone a new job, a star on GitHub helps other people find it.</p>
-<p class="fine">Already installed? Use Settings → App updates in the dashboard. Check <a href="https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.7-beta">the beta release</a> for availability and release notes.</p>
+<p class="fine">Already installed? Use Settings → App updates in the dashboard. Check <a href="https://github.com/sudiptacmd/homedroid/releases/tag/v1.0.0">the release</a> for availability and release notes.</p>
 </section>
 <section class="wrap section faq-section" id="faq">
 <div>
@@ -1171,59 +1031,7 @@
 </details>
 <details>
 <summary>Which phones can run Homedroid?</summary>
-<p>Android 10 or newer is required. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich and local llama.cpp models need one. Leave storage for the apps and media you install.</p>
-</details>
-<details>
-<summary>How much RAM does Homedroid need?</summary>
-<p>Homedroid itself uses about 75 MB. Each module adds its own share: SSH about 10 MB, Jellyfin 200–450 MB, Radarr and Sonarr about 200–300 MB each, Immich 0.8–1.5 GB. A 3 GB phone runs the file server, Jellyfin, qBittorrent and a few small services; the media automation set wants 4 GB, and Immich or a local AI model 6 GB or more. Modules you turn off use nothing. <a href="/#requirements">See every module</a>.</p>
-</details>
-<details>
-<summary>Can I install other Linux software?</summary>
-<p>Yes. Homedroid includes Alpine Linux, so you can install packages from Alpine’s repository with <code>apk</code>. Open Terminal in the dashboard, choose Alpine Linux and run, for example, <code>apk add python3 git</code>. Over SSH, type <code>alpine</code> first. Packages stay installed through restarts and Homedroid updates. <a href="/#packages">Watch it</a>.</p>
-</details>
-<details>
-<summary>Can I leave an old phone plugged in as a server?</summary>
-<p>Use a phone with a healthy battery and keep it ventilated. Stop using a swollen or damaged battery. Watch temperature under load, reduce heavy jobs if it gets hot, and use the manufacturer’s charge limit if available. Homedroid does not add charge limiting without root. Dock mode’s OLED care reduces static screen exposure; it cannot guarantee against burn-in.</p>
-</details>
-<details>
-<summary>How do I access the server away from home?</summary>
-<p>Use Tailscale for private access from your own devices, or Cloudflare Tunnel to publish a service at an HTTPS hostname. Both work behind CGNAT without router port forwarding. The direct LAN dashboard uses plain HTTP, so use it only on a trusted network.</p>
-</details>
-<details>
-<summary>How does an old phone compare with a Raspberry Pi?</summary>
-<p>A phone you already own includes a screen, camera, Wi-Fi and battery. A Raspberry Pi is a better fit for GPIO, USB radios and full Linux administration. Homedroid runs inside Android’s app sandbox, with proot overhead for Linux apps and no privileged ports or raw hardware access.</p>
-</details>
-<details>
-<summary>Is Homedroid free and open source?</summary>
-<p>Yes. Homedroid and Homedroid Desktop are free software under GPL-3.0. There is no Homedroid subscription. Optional cloud services, domains and hardware may have their own costs. Source and release downloads are on GitHub.</p>
-</details>
-<details>
-<summary>How do I use my phone as a webcam on Linux, Windows or macOS?</summary>
-<p>Pair Homedroid Desktop with the phone and enable Desktop webcam access on the phone. Linux uses v4l2loopback; Windows 11 has an experimental virtual camera. All platforms can send the local MJPEG stream at http://127.0.0.1:8891/stream to OBS. macOS and Windows 10 use OBS for virtual camera output.</p>
-</details>
-<details>
-<summary>How do MacroPads work?</summary>
-<p>MacroPads is a customizable button grid on the phone. The paired Homedroid Desktop program receives actions and runs hotkeys, media controls, text, apps and URLs on the computer. Shell commands are refused until you enable Allow commands on the computer. Phone-side HTTP buttons can call Home Assistant webhooks.</p>
-</details>
-<details>
-<summary>Does my data stay on the phone?</summary>
-<p>Files and local AI inference stay on your hardware. Cloud AI sends the prompts you choose to the configured provider; tunnels and remote access use the services you enable. The dashboard password, tunnel keys and other stored secrets are encrypted with Android Keystore. LAN HTTP is not encrypted.</p>
-</details>
-<details>
-<summary>Does Jellyfin use hardware transcoding on Android?</summary>
-<p>Homedroid connects Jellyfin to Android MediaCodec for H.264 and HEVC encoding where the phone supports them. Decoding, scaling, subtitle burn-in and HDR tone mapping still run in software. Performance depends on the phone and video format.</p>
-</details>
-<details>
-<summary>Can AdGuard Home use the normal DNS port?</summary>
-<p>Android does not let an unrooted app bind port 53, so AdGuard Home listens on 1053. Homedroid’s Tailscale integration forwards tailnet DNS port 53 to it. A router that supports a custom upstream DNS port can also use it.</p>
-</details>
-<details>
-<summary>Can I run a mail server on an Android phone with Homedroid?</summary>
-<p>Yes, with caveats. Install Mail server (Stalwart) from the app catalog and follow the guided setup in the dashboard. It lists the DNS records to copy, runs health checks and shows the IMAP and SMTP settings for your mail apps. Many home internet providers block port 25, and some give you no public address, so you may need to send through a relay such as Mailgun or Amazon SES, or receive through a small VPS. Phones with 2 GB of RAM or less may struggle.</p>
-</details>
-<details>
-<summary>Can the phone share its internet connection like a Wi-Fi repeater?</summary>
-<p>Partly. The Wi-Fi repeater creates a Wi-Fi Direct network and runs a built-in proxy: HTTP and HTTPS on port 8282, SOCKS5 on 8284 and a PAC file on 8283. Join by scanning a QR code, then point the device's proxy setting at the phone. It is proxy-based, so browsers and many apps work, but games, calls, VPN clients and apps that ignore proxy settings do not. Speed is a fraction of your line speed.</p>
+<p>Android 9 or newer is required. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich and local llama.cpp models need one. Leave storage for the apps and media you install.</p>
 </details>
 </div>
 </section>
@@ -1235,9 +1043,10 @@
 <p>Built by <a href="https://github.com/sudiptacmd">Sudipta Goswami</a>.<br>For the phone that still has work to do.</p>
 </div>
 <nav aria-label="Footer">
+<a href="/community/">Community</a>
 <a href="/guides/">Guides</a>
 <a href="https://github.com/sudiptacmd/homedroid">Source on GitHub</a>
-<a href="https://github.com/sudiptacmd/homedroid/releases/tag/v0.9.7-beta">0.9.7 release notes</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/tag/v1.0.0">1.0.0 release notes</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/LICENSE">GPL-3.0 license</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/THIRD_PARTY.md">Third-party credits</a>
 <a href="/dock/">Dock mode</a>
@@ -1246,7 +1055,7 @@
 <a href="/compare/">Phone vs Raspberry Pi</a>
 <a href="/llms.txt">llms.txt</a>
 </nav>
-<p class="fine">Last updated <time datetime="2026-12-04">4 December 2026</time> · 0.9.7-beta · Phone captures from an emulator; dashboard captures use demo data.</p>
+<p class="fine">Last updated <time datetime="2026-12-07">7 December 2026</time> · 1.0.0 · Phone captures from an emulator; dashboard captures use demo data.</p>
 </footer>
 </body>
 </html>

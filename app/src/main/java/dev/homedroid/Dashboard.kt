@@ -3,6 +3,8 @@ package dev.homedroid
 import android.content.Context
 import android.os.Build
 import org.json.JSONArray
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import org.json.JSONObject
 import java.security.MessageDigest
 
@@ -55,7 +57,7 @@ class Dashboard(private val ctx: Context) {
     private val ddns = Ddns(ctx)
     private val uiPrefs = UiPrefs(java.io.File(paths.root, "ui-prefs.json"))
     private val notifier = Notifier(ctx, paths)
-    private val directShare = DirectShare()
+    private val directShare = DirectShare(lanNetworks = ::shareNetworks)
 
     fun start() {
         http.start()
@@ -218,6 +220,18 @@ class Dashboard(private val ctx: Context) {
             .put("server", JSONObject().put("names", jsonArray(TlsCore.names(g.server).sorted())).put("notAfter", g.server.notAfter.time)
                 .put("expired", g.server.notAfter.time < now)))
     }
+
+    private fun shareNetworks(): List<Cidr> = runCatching {
+        val connectivity = ctx.getSystemService(ConnectivityManager::class.java)
+        connectivity.allNetworks.flatMap { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true &&
+                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) != true) return@flatMap emptyList()
+            connectivity.getLinkProperties(network)?.linkAddresses.orEmpty().mapNotNull { link ->
+                FirewallCore.parseCidr("${link.address.hostAddress}/${link.prefixLength}")?.takeIf { it.prefix > 0 }
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun handle(r: Request): Response {
         // Loopback (the phone itself) is never blocked; see FirewallCore.allows.
@@ -393,6 +407,10 @@ class Dashboard(private val ctx: Context) {
             r.method == "POST" && seg == listOf("modules", "update-all") -> updateAllModules(r)
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "export" -> exportApp(seg[1], r, peer)
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "connection" -> moduleConnection(seg[1])
+            r.method == "GET" && seg == listOf("modules", "minecraft", "server") -> minecraftServer()
+            r.method == "POST" && seg == listOf("modules", "minecraft", "server") -> minecraftServer(r)
+            r.method == "GET" && seg == listOf("modules", "minecraft", "versions") -> minecraftVersions(r)
+            r.method == "POST" && seg == listOf("modules", "minecraft", "version") -> minecraftVersion(r)
             r.method == "POST" && seg.size == 3 && seg[0] in setOf("modules", "deploys") && seg[2] == "move" -> startMove(seg[0], seg[1], r)
             seg[0] == "deploys" && seg.size >= 3 && seg[2] in DeployApi.ACTIONS -> deployApi.handle(r, seg[1], seg[2], seg.drop(3), peer)
             r.method == "GET" && seg.size == 3 && seg[0] == "deploys" && seg[2] == "config" -> {
@@ -653,13 +671,21 @@ class Dashboard(private val ctx: Context) {
                 .put("storageLabel", a.storageLabel ?: JSONObject.NULL)
                 .put("storageDir", cfg.storageDir(a) ?: JSONObject.NULL)
                 .put("sharedWith", jsonArray(apps.sharing(a).map { it.name }))
+            var mcState: MinecraftCore.State? = null
             if (installed) {
                 AppUpdates.statusFor(ctx, apps, alpine, a)?.let { o.put("update", it.toJson()) }
+                if (a.id == "minecraft") {
+                    mcState = MinecraftCore.state(alpine.root, cfg.storageDir(a))
+                    o.put("server", mcState.toJson())
+                }
             }
-            a.serviceNames.mapNotNull(::daemon).lastOrNull()?.let { d ->
-                a.noticePattern?.let { p ->
-                    d.log.tail(400).asReversed().firstNotNullOfOrNull { l -> p.find(l) }?.let { m ->
-                        o.put("notice", a.noticeText.orEmpty().replace("$1", m.groupValues.getOrElse(1) { "" }))
+            // Suppress a stale EULA log notice once the EULA has been accepted on disk.
+            if (!(a.id == "minecraft" && mcState?.eula == true)) {
+                a.serviceNames.mapNotNull(::daemon).lastOrNull()?.let { d ->
+                    a.noticePattern?.let { p ->
+                        d.log.tail(400).asReversed().firstNotNullOfOrNull { l -> p.find(l) }?.let { m ->
+                            o.put("notice", a.noticeText.orEmpty().replace("$1", m.groupValues.getOrElse(1) { "" }))
+                        }
                     }
                 }
             }
@@ -737,6 +763,60 @@ class Dashboard(private val ctx: Context) {
         ServerService.updateAll(ctx, ids)
         return Response.json(JSONObject().put("ok", true).put("ids", jsonArray(ids)))
     }
+
+    /** The Paper server's settings in the Minecraft folder, for the module card's server dialog. */
+    private fun minecraftServer(): Response = minecraftApp()?.let {
+        Response.json(MinecraftCore.state(alpine.root, cfg.storageDir(it)).toJson())
+    } ?: Response.error(404, "Minecraft is not installed")
+
+    private fun minecraftServer(r: Request): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        val body = r.json()
+        return try {
+            val patch = MinecraftCore.parsePatch(body)
+            val state = MinecraftCore.apply(
+                alpine.root,
+                cfg.storageDir(app),
+                acceptEula = patch.acceptEula,
+                memoryMb = patch.memoryMb,
+                players = patch.players,
+                onlineMode = patch.onlineMode,
+                motd = patch.motd,
+            )
+            // Settings apply on the next start, so the dialog offers to restart a running server.
+            val running = patch.hasSettingsChange && app.serviceNames.mapNotNull(::daemon).any { it.state == Supervisor.State.RUNNING }
+            Response.json(state.toJson().put("restart", running))
+        } catch (e: IllegalArgumentException) {
+            Response.error(400, e.message ?: "Invalid setting")
+        }
+    }
+
+    /** Fetches PaperMC Fill v3 release versions on demand when opening the version picker. */
+    private fun minecraftVersions(r: Request): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        return try {
+            val state = MinecraftCore.state(alpine.root, cfg.storageDir(app))
+            val versions = MinecraftPaper.listVersions(force = r.query["refresh"] == "1")
+            Response.json(MinecraftCore.versionListJson(state, versions))
+        } catch (e: java.io.IOException) {
+            Response.error(502, e.message ?: "Couldn't reach PaperMC")
+        }
+    }
+
+    /** Queues a background job to install the chosen Paper release and matching Java runtime. */
+    private fun minecraftVersion(r: Request): Response {
+        minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        if (Jobs.running) return Response.error(409, "Another job is already running")
+        val version = try {
+            MinecraftCore.parseVersionRequest(r.json())
+        } catch (e: IllegalArgumentException) {
+            return Response.error(400, e.message ?: "Invalid Paper version")
+        }
+        ServerService.switchMinecraftVersion(ctx, version)
+        return Response.json(JSONObject().put("ok", true).put("version", version).put("job", true))
+    }
+
+    private fun minecraftApp() = apps.catalog.firstOrNull { it.id == "minecraft" && apps.isInstalled(it) }
 
     private fun moduleConnection(id: String): Response {
         val app = apps.catalog.firstOrNull { it.id == id && it.connection != null && apps.isInstalled(it) }

@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Optional fingerprint or face unlock for the app lock. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Android 9 only: checking for an enrolled fingerprint there goes through FingerprintManager. -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -49,6 +51,7 @@
          blocked these silently, so on-phone AI never became ready in 0.9.0. -->
     <application
         android:allowBackup="false"
+        android:supportsRtl="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"

@@ -8,11 +8,11 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(16, catalog.size)
+        assertEquals(18, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
-        assertEquals(listOf("jellyfin", "jellyfin-web", "jellyfin-ffmpeg"), byId.getValue("jellyfin").update.packages)
+        assertEquals(listOf("jellyfin", "jellyfin-web", "jellyfin-ffmpeg", "fontconfig", "font-dejavu", "harfbuzz"), byId.getValue("jellyfin").update.packages)
         assertEquals("apk", byId.getValue("qbittorrent").update.kind)
         assertEquals("apk", byId.getValue("adguard").update.kind)
 
@@ -30,6 +30,14 @@ class AppsTest {
         assertTrue("Matter finds devices over mDNS", byId.getValue("matter-server").multicast)
         assertEquals("only the apps that need it", setOf("matter-server"), catalog.filter { it.multicast }.map { it.id }.toSet())
 
+        val minecraft = byId.getValue("minecraft")
+        assertEquals(25565, minecraft.port)
+        assertFalse(minecraft.openable)
+        assertEquals(setOf("arm64", "amd64"), minecraft.arches.toSet())
+        assertEquals("/srv/minecraft", minecraft.storagePath)
+        assertEquals("manual", minecraft.update.kind)
+        assertNotNull(minecraft.noticePattern!!.find("Review https://aka.ms/MinecraftEULA and set eula=true in the Minecraft folder."))
+
         val syncthing = byId.getValue("syncthing")
         assertEquals("apk", syncthing.update.kind)
         assertEquals(listOf("syncthing"), syncthing.update.packages)
@@ -39,6 +47,7 @@ class AppsTest {
 
         for (id in listOf("prowlarr", "radarr", "sonarr")) {
             val u = byId.getValue(id).update
+            assertEquals("homedroid", byId.getValue(id).connection?.username)
             assertEquals("stamp", u.kind)
             assertEquals("media-stack", u.source)
             assertTrue(u.file!!.startsWith("/opt/"))
@@ -49,8 +58,28 @@ class AppsTest {
         assertEquals("/usr/local/share/stalwart.version", stalwart.file)
         assertFalse(stalwart.target.isNullOrEmpty())
 
+        val filex = byId.getValue("filex")
+        assertEquals("stamp", filex.update.kind)
+        assertEquals("/usr/local/share/filex.version", filex.update.file)
+        assertEquals(listOf("arm64", "amd64"), filex.arches)
+        assertEquals("/srv/filex", filex.storagePath)
+        assertEquals(listOf("/var/lib/filex"), filex.data)
+        assertEquals("/var/lib/filex", filex.env["FILEX_DATA_DIR"])
+        assertEquals("/srv/filex", filex.env["FILEX_DEFAULT_STORAGE_PATH"])
+        assertEquals("admin", filex.connection?.username)
+        assertNull(filex.noticePattern)
+
         assertEquals("oci", byId.getValue("seerr").update.kind)
-        assertEquals("oci", byId.getValue("immich").update.kind)
+        val immich = byId.getValue("immich")
+        assertEquals("oci", immich.update.kind)
+        val valkey = immich.services.single { it.name == "valkey" }
+        assertEquals(listOf("/bin/sh", "-ec"), valkey.run!!.take(2))
+        val valkeyScript = valkey.run[2]
+        assertTrue(valkeyScript.contains("mkdir -p /var/lib/valkey"))
+        assertTrue(valkeyScript.contains("valkey-server --check-system"))
+        assertTrue(valkeyScript.contains("grep -Eq '^\\[madvise-free-fork-bug\\]\\.\\.\\.(WARNING:|skipped)$'"))
+        assertTrue(valkeyScript.contains("exec valkey-server --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '' --appendonly no --shutdown-on-sigterm save --ignore-warnings ARM64-COW-BUG"))
+        assertTrue(valkeyScript.contains("exec valkey-server --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '60 1'"))
 
         val ha = byId.getValue("homeassistant").update
         assertEquals("pypi", ha.kind)
