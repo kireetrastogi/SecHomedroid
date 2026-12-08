@@ -31,6 +31,20 @@ class BatteryGuard(context: Context, private val cfg: Config) {
     /** Counts saves, so the result of a request made with older settings is not recorded over newer ones. */
     private var generation = 0
     private var last: Sent? = null
+    /** When the guard first wanted the charger on and the phone wasn't charging; only the clock thread uses it. */
+    private var onSince: Long? = null
+
+    /** A notification that the phone isn't getting power (the hub repeats it at most hourly). */
+    private fun warn(w: BatteryGuardCore.Warning, level: Int) {
+        val (title, body) = when (w) {
+            BatteryGuardCore.Warning.CRITICAL -> "Battery at $level% and not charging" to
+                "Battery guard can't get the charger on. Check the smart plug and the charger now, or the phone will switch off and take the server with it."
+            BatteryGuardCore.Warning.NOT_CHARGING -> "Charging hasn't resumed" to
+                "Battery guard asked the plug to switch on ${BatteryGuardCore.WARN_AFTER_MS / 60_000} minutes ago and the phone still isn't charging ($level%). Check that the plug answers and the charger has power."
+        }
+        Jobs.line("Battery guard: $title")
+        Events.emit("battery.guard", title, body, w.id)
+    }
 
     @Synchronized fun start() {
         if (clock != null) return
@@ -75,11 +89,20 @@ class BatteryGuard(context: Context, private val cfg: Config) {
 
     private fun tick() {
         try {
-            if (!cfg.batteryGuardEnabled) return
+            if (!cfg.batteryGuardEnabled) { onSince = null; return }
             val s = synchronized(lock) { settings() }
             if (!s.configured) return
             val d = Device(ctx)
-            val action = BatteryGuardCore.decide(d.batteryPercent, d.charging, s.low, s.high) ?: return
+            val now = System.currentTimeMillis()
+            val wanted = BatteryGuardCore.decide(d.batteryPercent, d.charging, s.low, s.high)
+            // Since when the charger has been wanted on without the phone charging.
+            onSince = when {
+                d.charging -> null
+                wanted == BatteryGuardCore.Action.ON -> onSince ?: now
+                else -> onSince
+            }
+            BatteryGuardCore.warning(d.batteryPercent, d.charging, onSince, now)?.let { warn(it, d.batteryPercent) }
+            val action = wanted ?: return
             val before = synchronized(lock) { last }
             if (!BatteryGuardCore.due(action, before?.action, before?.at ?: 0, System.currentTimeMillis())) return
             val sent = send(action) ?: return

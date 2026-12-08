@@ -617,6 +617,7 @@ const NOTIFY_TYPES = [
   {id: 'secrets.unencrypted', label: "Secrets can't be encrypted (keystore failure)", severity: 'critical', security: true},
   {id: 'storage.low', label: 'Storage is almost full', severity: 'warn', security: false},
   {id: 'battery.hot', label: 'The battery is hot', severity: 'warn', security: false},
+  {id: 'battery.guard', label: 'The phone isn\'t charging when Battery guard wants it to', severity: 'critical', security: false},
   {id: 'update.available', label: 'A Homedroid update is available', severity: 'info', security: false},
 ];
 function notifyFixture(t) {

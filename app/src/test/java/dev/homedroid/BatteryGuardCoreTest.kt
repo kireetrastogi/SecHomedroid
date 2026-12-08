@@ -14,6 +14,19 @@ class BatteryGuardCoreTest {
     private val off = "http://192.168.1.50/relay/0?turn=off"
     private val saved = Settings(30, 80, "GET", on, off)
 
+    @Test fun warnsWhenChargingDoesNotResume() {
+        val t = 1_700_000_000_000L
+        val after = BatteryGuardCore.WARN_AFTER_MS
+        assertNull("not wanted yet", BatteryGuardCore.warning(35, false, null, t))
+        assertNull("wanted, but just now", BatteryGuardCore.warning(35, false, t, t + after - 1))
+        assertEquals(BatteryGuardCore.Warning.NOT_CHARGING, BatteryGuardCore.warning(35, false, t, t + after))
+        assertNull("charging again: all is well", BatteryGuardCore.warning(35, true, t, t + after))
+        assertEquals("flat soon, whatever the guard asked", BatteryGuardCore.Warning.CRITICAL, BatteryGuardCore.warning(10, false, null, t))
+        assertNull(BatteryGuardCore.warning(10, true, null, t))
+        assertNull("a nonsense reading", BatteryGuardCore.warning(-1, false, t, t + after))
+        assertEquals("not_charging", BatteryGuardCore.Warning.NOT_CHARGING.id)
+    }
+
     @Test fun cutsPowerAtTheUpperLevelOnlyWhileCharging() {
         assertNull(BatteryGuardCore.decide(79, true, 30, 80))
         assertEquals(Action.OFF, BatteryGuardCore.decide(80, true, 30, 80))

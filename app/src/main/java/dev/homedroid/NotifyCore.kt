@@ -34,6 +34,7 @@ object NotifyCore {
         EventType("secrets.unencrypted", "Secrets can't be encrypted (keystore failure)", Severity.CRITICAL, security = true, dedupeMinutes = 24 * 60),
         EventType("storage.low", "Storage is almost full", Severity.WARN, dedupeMinutes = 6 * 60),
         EventType("battery.hot", "The battery is hot", Severity.WARN, dedupeMinutes = 2 * 60),
+        EventType("battery.guard", "The phone isn't charging when Battery guard wants it to", Severity.CRITICAL, dedupeMinutes = 60),
         EventType("update.available", "A Homedroid update is available", Severity.INFO, dedupeMinutes = 7 * 24 * 60),
         EventType("notify.test", "Test notification", Severity.INFO, dedupeMinutes = 0),
     )
