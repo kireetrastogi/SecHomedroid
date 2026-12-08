@@ -29,6 +29,7 @@ class Dashboard(private val ctx: Context) {
     private val ssh = SshAdmin(paths, alpine)
     private val auth = AuthSecurity(cfg.dashboardAuth, persist = { cfg.dashboardAuth = it })
     private val twoFactor = TwoFactor(ctx)
+    private val passkeys = Passkeys(ctx)
     // Room for live views and downloads forwarded to other phones, which hold a thread each.
     private val http = Http(cfg.dashboardPort, threads = 32, handler = ::handle)
     // HTTPS with this phone's own certificate authority (see HttpsGateway); null if it couldn't start.
@@ -250,6 +251,8 @@ class Dashboard(private val ctx: Context) {
             return Response.error(403, "Use the dashboard from its own address")
         }
         if (r.path == "/api/login" && r.method == "POST") return login(r)
+        if (r.path == "/api/passkey-login/options" && r.method == "POST") return passkeyLoginOptions(r)
+        if (r.path == "/api/passkey-login" && r.method == "POST") return passkeyLogin(r)
         // A viewer session (and no admin one) may only make the read-only requests ViewerAccessCore allows.
         if (AuthSecurity.sessionTokens(r::cookie).let { t -> t.any(auth::viewerSession) && t.none(auth::session) }) return viewerRoute(r)
         authorized(r)?.let { return it }
@@ -371,6 +374,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "ui" && seg.getOrNull(1) == "prefs" -> uiPrefs.handle(r, seg.drop(2))
             seg == listOf("https") -> httpsRoute(r, peer)
             seg.firstOrNull() == "twofactor" -> twoFactorRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
+            seg.firstOrNull() == "passkeys" -> passkeysRoute(r, peer, seg.drop(1).filter { it.isNotEmpty() })
             r.method == "GET" && seg == listOf("status") -> Response.json(status())
             // Everything the overview shows, in one request instead of four.
             r.method == "GET" && seg == listOf("overview") -> Response.json(
@@ -450,9 +454,114 @@ class Dashboard(private val ctx: Context) {
         val check = checkLogin(r, password, code) { viewerPasswordMatches(password).also { viewer = it } }
         if (check.needCode) return Response.json(JSONObject().put("error", NEED_CODE).put("needCode", true), 401)
         return when {
-            check.result.accepted -> newSession(r, if (viewer) ViewerAccessCore.VIEWER else ViewerAccessCore.ADMIN)
+            check.result.accepted && viewer -> newSession(r, ViewerAccessCore.VIEWER)
+            check.result.accepted -> newSession(r, body = loginReply(r))
             check.result.retrySeconds == 0L && twoFactor.enabled -> Response.error(401, "Incorrect password or code")
             else -> authError(check.result)
+        }
+    }
+
+    // --- passkeys (see Passkeys, WebAuthnCore) ---------------------------------------------
+
+    /**
+     * The reply to a login by password (and code): on a domain over HTTPS, a one-use ticket to add
+     * a passkey right away without typing them again. It is only ever in this reply, so a session
+     * cookie alone can't get one; it works once, for this address, for five minutes.
+     */
+    private fun loginReply(r: Request): JSONObject {
+        val reply = JSONObject().put("ok", true)
+        val (origin, rpId) = WebAuthnCore.site(r.headers["origin"], r.headers["host"]) ?: return reply
+        if (passkeys.all().size >= Passkeys.MAX) return reply
+        return reply.put("passkeyOffer", WebAuthnCore.b64(passkeys.challenge("enroll", origin, rpId, Passkeys.ENROLL_TTL_MS)))
+    }
+
+    /** Before a passkey login: whether this site has passkeys, and a challenge for one. */
+    private fun passkeyLoginOptions(r: Request): Response {
+        val (origin, rpId) = WebAuthnCore.site(r.headers["origin"], r.headers["host"]) ?: return Response.error(409, PASSKEY_SITE)
+        if (passkeys.forSite(rpId).isEmpty()) return Response.json(JSONObject().put("available", false))
+        return Response.json(JSONObject().put("available", true).put("rpId", rpId).put("timeout", Passkeys.TTL_MS)
+            .put("challenge", WebAuthnCore.b64(passkeys.challenge("login", origin, rpId))))
+    }
+
+    /**
+     * A login with a passkey: in place of the password and the two-factor code, the phone or
+     * computer proves it holds a key this dashboard saved, after checking a fingerprint, face or
+     * screen lock. A refused attempt counts toward the same lockout as a wrong password.
+     */
+    private fun passkeyLogin(r: Request): Response = synchronized(auth) {
+        val (origin, rpId) = WebAuthnCore.site(r.headers["origin"], r.headers["host"]) ?: return Response.error(409, PASSKEY_SITE)
+        val b = r.json()
+        val result = auth.password(r.client) {
+            runCatching {
+                val cd = WebAuthnCore.unb64(b.getString("clientDataJSON"))
+                val challenge = passkeys.take("login", origin, cd) ?: return@runCatching false
+                val saved = passkeys.forSite(rpId).firstOrNull { it.idText == b.optString("id") } ?: return@runCatching false
+                val count = WebAuthnCore.login(saved.cred, cd, WebAuthnCore.unb64(b.getString("authenticatorData")),
+                    WebAuthnCore.unb64(b.getString("signature")), challenge, origin, rpId)
+                passkeys.used(saved.idText, count)
+                true
+            }.getOrDefault(false)
+        }
+        if (result.accepted) newSession(r)
+        else if (result.retrySeconds > 0) authError(result)
+        else Response.error(401, "That passkey wasn't accepted. Log in with the password${if (twoFactor.enabled) " and code" else ""}, and add the passkey again if this keeps happening.")
+    }
+
+    /**
+     * Settings → Passkeys, from this phone's own dashboard only. Adding one asks for the password
+     * and, with two-factor login on, a fresh code again, even with a session: a passkey stands in
+     * for both from then on, so a borrowed or stolen session cookie mustn't be able to make one.
+     */
+    private fun passkeysRoute(r: Request, peer: Peer?, seg: List<String>): Response {
+        if (peer != null) return Response.error(403, "Manage passkeys from the phone's own dashboard")
+        val site = WebAuthnCore.site(r.headers["origin"], r.headers["host"])
+        fun list() = Response.json(JSONObject().put("site", site?.second ?: JSONObject.NULL).put("passkeys", JSONArray(passkeys.all().map {
+            JSONObject().put("id", it.idText).put("name", it.name).put("rpId", it.rpId).put("created", it.created).put("lastUsed", it.lastUsed)
+        })))
+        return when {
+            r.method == "GET" && seg.isEmpty() -> list()
+            r.method == "POST" && seg == listOf("options") -> {
+                val (origin, rpId) = site ?: return Response.error(409, PASSKEY_SITE)
+                val b = r.json()
+                // Straight after a full login, its ticket stands in for the password and code (see loginReply).
+                val ticket = b.optString("ticket")
+                val result = if (ticket.isNotEmpty()) {
+                    if (!passkeys.takeTicket(ticket, origin)) return Response.error(401, "That offer has expired. Add the passkey from Settings → Passkeys instead.")
+                    AuthSecurity.Result(true)
+                } else synchronized(auth) { auth.password(r.client) { passwordMatches(b.optString("password")) && twoFactor.check(b.optString("code")) } }
+                if (!result.accepted) {
+                    return if (result.retrySeconds > 0) authError(result)
+                        else Response.error(401, if (twoFactor.enabled) "Incorrect password or code" else "Incorrect password")
+                }
+                Response.json(JSONObject()
+                    .put("challenge", WebAuthnCore.b64(passkeys.challenge("register", origin, rpId)))
+                    .put("rp", JSONObject().put("id", rpId).put("name", "Homedroid"))
+                    .put("user", JSONObject().put("id", WebAuthnCore.b64(Passkeys.USER_ID)).put("name", "homedroid")
+                        .put("displayName", "Homedroid dashboard (${Build.MODEL})"))
+                    .put("pubKeyCredParams", JSONArray(WebAuthnCore.ALGORITHMS.map { JSONObject().put("type", "public-key").put("alg", it) }))
+                    .put("timeout", Passkeys.TTL_MS).put("attestation", "none")
+                    .put("authenticatorSelection", JSONObject().put("userVerification", "required")
+                        .put("residentKey", "required").put("requireResidentKey", true))
+                    .put("excludeCredentials", JSONArray(passkeys.forSite(rpId).map { JSONObject().put("type", "public-key").put("id", it.idText) })))
+            }
+            r.method == "POST" && seg.isEmpty() -> {
+                val (origin, rpId) = site ?: return Response.error(409, PASSKEY_SITE)
+                val b = r.json()
+                val cd = WebAuthnCore.unb64(b.getString("clientDataJSON"))
+                val challenge = passkeys.take("register", origin, cd)
+                    ?: return Response.error(400, "That request expired or was used already. Start adding the passkey again.")
+                val cred = try { WebAuthnCore.register(cd, WebAuthnCore.unb64(b.getString("attestationObject")), challenge, origin, rpId) }
+                    catch (e: WebAuthnCore.Invalid) { return Response.error(400, "The passkey wasn't accepted: ${e.message}") }
+                val name = WebAuthnCore.cleanName(b.optString("name"))
+                try { passkeys.add(WebAuthnCore.Saved(cred, rpId, name, System.currentTimeMillis(), 0)) }
+                catch (e: IllegalStateException) { return Response.error(409, e.message ?: "Too many passkeys") }
+                list()
+            }
+            r.method == "DELETE" && seg.size == 1 -> {
+                val gone = passkeys.remove(seg[0]) ?: return Response.error(404, "No such passkey")
+                list()
+            }
+            else -> Response.error(404, "not found")
         }
     }
 
@@ -1419,6 +1528,7 @@ class Dashboard(private val ctx: Context) {
 
     companion object {
         private const val NEED_CODE = "Enter the code from your authenticator app"
+        private const val PASSKEY_SITE = "Passkeys work only when the dashboard is opened at a domain name over HTTPS (like https://hd.example.com), not at an IP address or over plain HTTP."
         @Volatile private var phoneInstance: Dashboard? = null
 
         /** Issue a normal session only after our own HTTP listener has started. */

@@ -799,6 +799,14 @@ is on, the dashboard password is not accepted as a Bearer token (scripts for Wak
 blaster stop working until it is off), and the viewer password still works without a code. Lost the
 app and the codes: turn it off in the Homedroid app on the phone (Settings).
 
+### Passkeys
+
+When the dashboard is opened at a domain over HTTPS (browsers allow passkeys nowhere else), it can be
+opened with a fingerprint, face or screen lock instead of the password and code. Right after a login
+it offers to add a passkey on that device; **Settings → Passkeys** adds one later (asking for the
+password and code again), lists them and removes them. A passkey works only at the address it was
+made on, and refused passkey logins count toward the same lockout as wrong passwords.
+
 ## How it works
 
 Android will not run downloaded executables from app storage. Homedroid’s native servers are

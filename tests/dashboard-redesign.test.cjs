@@ -1048,7 +1048,7 @@ test('two-factor login in Settings: off, setting up, on with few recovery codes,
     notice: (kind, text) => `<div class="notice ${kind}">${text}</div>`,
     qrEncode: text => ({text}), qrSvg: (qr, label) => `<svg aria-label="${label}">${qr.text}</svg>`,
   });
-  vm.runInContext(script.slice(start, script.indexOf('// ---- App updates', start)), ctx);
+  vm.runInContext(script.slice(start, script.indexOf('// ---- Passkeys', start)), ctx);
   await vm.runInContext('renderTwoFactor()', ctx);
   assert.match(box.innerHTML, /Set up two-factor login/);
   vm.runInContext(`tf.view = {secret: 'GEZDGNBVGY3TQOJQ', uri: 'otpauth://totp/Homedroid:x?secret=GEZDGNBVGY3TQOJQ'}`, ctx);
@@ -1068,4 +1068,63 @@ test('two-factor login in Settings: off, setting up, on with few recovery codes,
   await vm.runInContext('renderTwoFactor()', ctx);
   assert.match(box.innerHTML, /k7q2m-x9fbd\n&lt;b>/);
   assert.match(box.innerHTML, /aren't shown again/);
+});
+test('passkeys in Settings: explained on an IP address, offered with the password and code on a domain over HTTPS', async () => {
+  const start = script.indexOf('// ---- Passkeys');
+  const box = {innerHTML: '', querySelectorAll: () => []};
+  let host = {hostname: '192.168.1.98', host: '192.168.1.98:8843'}, twoFactor = {enabled: true, recoveryLeft: 10};
+  const passkeys = {site: null, passkeys: [{id: 'abc', name: 'Pixel <8>', rpId: 'hd.example.com', created: 1, lastUsed: 0}]};
+  const ctx = vm.createContext({
+    $: s => s === '#passkeyBox' ? box : s === '#passkeyLogin' ? {classList: {add() {}, remove() {}}} : null,
+    setHTML: (el, h) => { el.innerHTML = h; }, esc: s => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;'),
+    notice: (kind, text) => `<div class="notice ${kind}">${text}</div>`, toast() {}, ask: async () => true,
+    dateFmt: {format: ms => 'day ' + ms}, btoa, atob, Uint8Array, String,
+    api: async path => path === 'passkeys' ? passkeys : twoFactor,
+    location: host, PublicKeyCredential: function () {}, isSecureContext: true, navigator: {credentials: {}},
+  });
+  vm.runInContext(script.slice(start, script.indexOf('// ---- App updates', start)).replace(/^\$\('#passkeyLogin'\)\.onclick = [\s\S]*?\n\};\n/m, ''), ctx);
+  assert.equal(vm.runInContext('b64u(unb64u("aGVsbG8_-w"))', ctx), 'aGVsbG8_-w', 'base64url round-trips');
+  assert.equal(vm.runInContext('passkeysPossible()', ctx), false, 'not on an IP address');
+  await vm.runInContext('renderPasskeys()', ctx);
+  assert.match(box.innerHTML, /Pixel &lt;8>/);
+  assert.match(box.innerHTML, /only when this dashboard is opened at a domain name over HTTPS/);
+  assert.doesNotMatch(box.innerHTML, /id="pkAdd"/);
+  // As in a real browser: the list is a GET, which carries no Origin, so the phone names no site.
+  ctx.location = {hostname: 'hd.example.com', host: 'hd.example.com'}; passkeys.site = null;
+  assert.equal(vm.runInContext('passkeysPossible()', ctx), true);
+  await vm.runInContext('renderPasskeys()', ctx);
+  assert.match(box.innerHTML, /id="pkAdd"[\s\S]*name="password"[\s\S]*name="code"[\s\S]*Add a passkey on this device/);
+  assert.match(box.innerHTML, /instead of the password and code/);
+  twoFactor = {enabled: false, recoveryLeft: 0};
+  await vm.runInContext('renderPasskeys()', ctx);
+  assert.doesNotMatch(box.innerHTML, /name="code"/, 'no code without two-factor login');
+});
+test('after a password login, the dashboard offers a passkey once and remembers the answer', async () => {
+  const start = script.indexOf('// ---- Passkeys');
+  const store = new Map(), calls = [], asked = [];
+  let answer = false;
+  const ctx = vm.createContext({
+    $: sel => sel === '#passkeyLogin' ? {} : null, setHTML() {}, esc: String, notice: () => '', toast() {}, dateFmt: {format: String}, btoa, atob, Uint8Array, String,
+    location: {hostname: 'hd.example.com', host: 'hd.example.com'}, PublicKeyCredential: function () {}, isSecureContext: true,
+    navigator: {userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/140.0 Mobile Safari/537.36',
+      credentials: {create: async () => ({response: {clientDataJSON: new Uint8Array([1]), attestationObject: new Uint8Array([2])}})}},
+    localStorage: {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v)},
+    ask: async o => { asked.push(o.title); return answer; },
+    api: async (path, o) => { calls.push([path, o?.body]); return path === 'passkeys/options'
+      ? {challenge: 'AQ', user: {id: 'AQ'}, excludeCredentials: []} : {}; },
+  });
+  vm.runInContext(script.slice(start, script.indexOf('// ---- App updates', start)).replace(/^\$\('#passkeyLogin'\)\.onclick = [\s\S]*?\n\};\n/m, ''), ctx);
+  assert.equal(vm.runInContext('deviceName()', ctx), 'Android (Chrome)');
+  await vm.runInContext('offerPasskey("T1")', ctx);
+  assert.deepEqual(asked, ['Log in with your fingerprint or face next time?']);
+  assert.deepEqual(calls, [], '"Not now" does nothing');
+  await vm.runInContext('offerPasskey("T2")', ctx);
+  assert.equal(asked.length, 1, '"Not now" is remembered');
+  store.clear(); answer = true;
+  await vm.runInContext('offerPasskey("T3")', ctx);
+  assert.equal(JSON.stringify(calls[0]), JSON.stringify(['passkeys/options', {ticket: 'T3'}]), 'the ticket, not the password');
+  assert.equal(calls[1][1].name, 'Android (Chrome)');
+  assert.equal(store.get('homedroid-passkey-here'), 'hd.example.com');
+  await vm.runInContext('offerPasskey("T4")', ctx);
+  assert.equal(asked.length, 2, 'a browser with a passkey here is not asked again');
 });
