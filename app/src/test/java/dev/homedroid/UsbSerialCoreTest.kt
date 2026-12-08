@@ -77,6 +77,9 @@ class UsbSerialCoreTest {
         fun received(n: Int) = ByteArray(n) { toDevice.poll(4, TimeUnit.SECONDS) ?: error("only $it of $n bytes reached the device") }
     }
 
+    /** Closed from the bridge side: an end of stream, or a reset (as Windows reports it). */
+    private fun closedByBridge(s: Socket) = runCatching { s.getInputStream().read() }.let { it.isFailure || it.getOrNull() == -1 }
+
     private fun connect(bridge: SerialBridge) = Socket(InetAddress.getLoopbackAddress(), bridge.localPort).apply { soTimeout = 4000 }
 
     @Test fun bytesFlowBothWaysAndANewClientTakesOver() {
@@ -100,6 +103,54 @@ class UsbSerialCoreTest {
             second.close(); first.close()
         } finally { bridge.stop() }
         assertTrue(port.closed)
+    }
+
+    @Test fun onlyThisPhoneAndItsClusterMayUseTheStick() {
+        val peers = listOf("192.168.1.99", "fe80::1", "")
+        fun ip(s: String) = InetAddress.getByName(s)
+        assertTrue("this phone", SerialBridge.allows(ip("127.0.0.1"), peers))
+        assertTrue("this phone over IPv6", SerialBridge.allows(ip("::1"), peers))
+        assertTrue("a cluster phone", SerialBridge.allows(ip("192.168.1.99"), peers))
+        assertTrue("a cluster phone, IPv4 in IPv6 form", SerialBridge.allows(InetAddress.getByAddress(
+            byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -64, -88, 1, 99)), peers))
+        assertTrue("a cluster phone by IPv6", SerialBridge.allows(ip("fe80::1"), peers))
+        assertFalse("anyone else on the network", SerialBridge.allows(ip("192.168.1.50"), peers))
+        assertFalse("a prefix of a peer's address isn't that peer", SerialBridge.allows(ip("192.168.1.9"), peers))
+        assertFalse("no cluster: nobody but this phone", SerialBridge.allows(ip("192.168.1.99"), emptyList()))
+        assertFalse("an empty peer address matches nothing", SerialBridge.allows(ip("0.0.0.0"), listOf("")))
+        assertFalse("a hostname is never looked up", SerialBridge.allows(ip("10.0.0.1"), listOf("localhost", "phone.local")))
+        assertTrue("written short or long, IPv6 is the same address", SerialBridge.allows(ip("fe80:0:0:0:0:0:0:1"), listOf("fe80::1%wlan0")))
+    }
+
+    @Test fun aRefusedConnectionIsClosedAndDoesntTakeTheStick() {
+        val port = FakePort()
+        val bridge = SerialBridge(port, InetAddress.getLoopbackAddress(), 0, allowed = { false })
+        bridge.start()
+        try {
+            val refused = connect(bridge)
+            assertTrue("closed at once", closedByBridge(refused))
+            assertFalse(bridge.connected)
+            refused.close()
+        } finally { bridge.stop() }
+
+        // The client in use keeps the stick when a refused one knocks.
+        val inUse = LinkedBlockingQueue<Boolean>().apply { put(true) }
+        val shared = FakePort()
+        val guarded = SerialBridge(shared, InetAddress.getLoopbackAddress(), 0, allowed = { inUse.peek() ?: false })
+        guarded.start()
+        try {
+            val first = connect(guarded)
+            first.getOutputStream().write(byteArrayOf(1))
+            assertArrayEquals(byteArrayOf(1), shared.received(1))
+            inUse.clear(); inUse.put(false)
+            val stranger = connect(guarded)
+            assertTrue(closedByBridge(stranger))
+            first.getOutputStream().write(byteArrayOf(2))
+            assertArrayEquals("the first client still reaches the stick", byteArrayOf(2), shared.received(1))
+            shared.fromDevice.put(byteArrayOf(3))
+            assertEquals(3, first.getInputStream().read())
+            stranger.close(); first.close()
+        } finally { guarded.stop() }
     }
 
     @Test fun anUnpluggedStickClosesTheBridgeAndSaysSo() {

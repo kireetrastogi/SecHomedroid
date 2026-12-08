@@ -110,15 +110,16 @@ object ZStack {
 }
 
 /**
- * A serial port as a TCP port on loopback, for software that takes `tcp://host:port` in place of
- * a serial device (Zigbee2MQTT, Home Assistant's ZHA). One client at a time: a new connection
- * replaces the old one, as after a restart of the client. Nothing here may throw out of its
- * threads: on Android that would end the whole app.
+ * A serial port as a TCP port, for software that takes `tcp://host:port` in place of a serial
+ * device (Zigbee2MQTT, Home Assistant's ZHA). One client at a time: a new connection replaces the
+ * old one, as after a restart of the client. Connections [allowed] refuses are closed at once.
+ * Nothing here may throw out of its threads: on Android that would end the whole app.
  */
 class SerialBridge(
     private val port: SerialPort,
     private val bind: InetAddress,
     private val tcpPort: Int,
+    private val allowed: (InetAddress) -> Boolean = { true },
     private val onClosed: (String) -> Unit = {},
 ) {
     private val server = ServerSocket()
@@ -138,6 +139,8 @@ class SerialBridge(
     private fun accept() {
         while (open) {
             val s = try { server.accept() } catch (_: IOException) { break }
+            // Refused before it can replace the client in use.
+            if (!runCatching { allowed(s.inetAddress) }.getOrDefault(false)) { runCatching { s.close() }; continue }
             runCatching { s.tcpNoDelay = true }
             client?.let { runCatching { it.close() } }
             client = s
@@ -188,8 +191,34 @@ class SerialBridge(
     }, name).apply { isDaemon = true; start() }
 
     companion object {
-        /** Where Zigbee2MQTT finds the stick: `serial.port: tcp://127.0.0.1:20108`. */
+        /**
+         * Where Zigbee2MQTT finds the stick: `serial.port: tcp://127.0.0.1:20108` on this phone, or
+         * `tcp://<this phone's address>:20108` on another phone of its cluster.
+         */
         const val PORT = 20108
         const val BAUD = 115_200
+
+        /**
+         * Whether [remote] may use the stick: this phone itself, or a phone of its cluster, by the
+         * [peers]' addresses. A Zigbee stick controls every device paired with it, so nothing else on
+         * the network is let in. An IPv4 address may arrive in its IPv6 form (::ffff:a.b.c.d).
+         */
+        fun allows(remote: InetAddress, peers: Collection<String>): Boolean {
+            if (remote.isLoopbackAddress) return true
+            val bytes = remote.address
+            return peers.any { literal(it)?.address?.contentEquals(bytes) == true }
+        }
+
+        /**
+         * [s] as an address if it is an IP literal (a scope like %wlan0 dropped), else null: a
+         * hostname is never looked up here. Java turns ::ffff:a.b.c.d into the IPv4 address itself.
+         */
+        private fun literal(s: String): InetAddress? {
+            val t = s.trim().substringBefore('%')
+            val v4 = Regex("""\d{1,3}(\.\d{1,3}){3}""").matches(t)
+            val v6 = ':' in t && Regex("[0-9A-Fa-f:.]+").matches(t)
+            if (!v4 && !v6) return null
+            return runCatching { InetAddress.getByName(t) }.getOrNull()
+        }
     }
 }

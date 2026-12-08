@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A Zigbee (or other CP210x) USB stick on the phone, offered to apps in Alpine as
- * `tcp://127.0.0.1:20108` (see [SerialBridge]). Phone kernels rarely have the cp210x driver, so
+ * `tcp://127.0.0.1:20108`, and to the other phones of its cluster at this phone's address
+ * (see [SerialBridge]). Phone kernels rarely have the cp210x driver, so
  * there is no /dev/ttyUSB0: Homedroid drives the chip through Android's USB host API instead.
  * The stick is looked for every few seconds; Android asks once per plug-in whether Homedroid
  * may use it (with "Always" offered when it was the stick that opened the app).
@@ -95,7 +96,9 @@ class UsbBridge(private val ctx: Context) {
             for (r in Cp210x.open(iface.id, SerialBridge.BAUD)) control(conn, r)
             val port = Port(conn, iface, input, output)
             note("USB serial: ${label(dev)}: " + wake(conn, iface, port))
-            val bridge = SerialBridge(port, LOOPBACK_V4, SerialBridge.PORT) { why ->
+            // Reachable from this phone's cluster too, so Zigbee2MQTT may run on another phone than the stick.
+            val peers = { Cluster.instance?.state?.peers().orEmpty().map { it.address } }
+            val bridge = SerialBridge(port, ANY_V4, SerialBridge.PORT, { SerialBridge.allows(it, peers()) }) { why ->
                 note("USB serial: the bridge stopped: $why")
                 synchronized(this) { if (active?.device == key(dev)) active = null }
             }
@@ -169,6 +172,7 @@ class UsbBridge(private val ctx: Context) {
 
     companion object {
         const val ACTION_PERMISSION = "dev.homedroid.USB_SERIAL_PERMISSION"
+        private val ANY_V4: java.net.InetAddress = java.net.InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
 
         private fun control(conn: UsbDeviceConnection, r: ControlRequest) {
             val n = conn.controlTransfer(r.requestType, r.request, r.value, r.index, r.data.takeIf { it.isNotEmpty() }, r.data.size, 1000)
