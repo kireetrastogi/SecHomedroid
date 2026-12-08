@@ -36,6 +36,13 @@ class UsbBridge(private val ctx: Context) {
 
     private class Active(val device: String, val bridge: SerialBridge)
 
+    /**
+     * Which stick this is: its USB address and Android's device id, which is new at every attach. A hub
+     * that drops and re-adds a stick between two scans often gives it the same address back; by the
+     * address alone the bridge would keep its connection to the gone device and pass nothing on.
+     */
+    private fun key(d: UsbDevice) = "${d.deviceName}#${d.deviceId}"
+
     fun start() {
         if (usb == null) return
         timer.scheduleWithFixedDelay({ runCatching { scan() } }, 1, 3, TimeUnit.SECONDS)
@@ -49,7 +56,7 @@ class UsbBridge(private val ctx: Context) {
     @Synchronized private fun scan() {
         val usb = usb ?: return
         val sticks = usb.deviceList.values.filter { Cp210x.supported(it.vendorId, it.productId) }
-        val present = sticks.map { it.deviceName }.toSet()
+        val present = sticks.map(::key).toSet()
         asked.retainAll(present); logged.retainAll(present)
         val settled = present intersect lastSeen
         lastSeen = present
@@ -60,20 +67,20 @@ class UsbBridge(private val ctx: Context) {
         }
         val dev = sticks.firstOrNull() ?: return
         if (!usb.hasPermission(dev)) {
-            if (asked.add(dev.deviceName)) {
+            if (asked.add(key(dev))) {
                 note("USB serial: ${label(dev)} found; allow Homedroid to use it on the phone")
                 val reply = PendingIntent.getBroadcast(ctx, 0, Intent(ACTION_PERMISSION).setPackage(ctx.packageName), PendingIntent.FLAG_MUTABLE)
                 usb.requestPermission(dev, reply)
             }
             return
         }
-        if (dev.deviceName !in settled) return // the hub may still be settling; next scan
+        if (key(dev) !in settled) return // the hub may still be settling; next scan
         try {
-            active = Active(dev.deviceName, open(usb, dev))
-            logged.remove(dev.deviceName)
+            active = Active(key(dev), open(usb, dev))
+            logged.remove(key(dev))
             note("USB serial: ${label(dev)} is at tcp://127.0.0.1:${SerialBridge.PORT} (${SerialBridge.BAUD} baud)")
         } catch (e: Exception) {
-            if (logged.add(dev.deviceName)) note("USB serial: ${label(dev)} couldn't be opened: ${e.message}")
+            if (logged.add(key(dev))) note("USB serial: ${label(dev)} couldn't be opened: ${e.message}")
         }
     }
 
@@ -90,7 +97,7 @@ class UsbBridge(private val ctx: Context) {
             note("USB serial: ${label(dev)}: " + wake(conn, iface, port))
             val bridge = SerialBridge(port, LOOPBACK_V4, SerialBridge.PORT) { why ->
                 note("USB serial: the bridge stopped: $why")
-                synchronized(this) { if (active?.device == dev.deviceName) active = null }
+                synchronized(this) { if (active?.device == key(dev)) active = null }
             }
             bridge.start()
             return bridge
