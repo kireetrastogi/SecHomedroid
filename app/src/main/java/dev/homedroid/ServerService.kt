@@ -13,12 +13,17 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import java.io.File
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Foreground service that owns the [Supervisor]. It holds a partial wakelock and a Wi-Fi lock
- * so the CPU and radio stay up with the screen off.
+ * so the CPU and radio stay up with the screen off, and a multicast lock so SSDP and mDNS
+ * discovery (Jellyfin, DLNA, cluster pairing) keeps working while the server runs.
  */
 class ServerService : Service() {
     companion object {
@@ -132,6 +137,15 @@ class ServerService : Service() {
             )
         }
 
+        fun syncAuthGates() {
+            current?.dashboard?.syncDomainsAsync()
+        }
+
+        fun restartAppServices(app: AppDef) {
+            val daemons = supervisor?.daemons ?: return
+            app.serviceNames.mapNotNull { name -> daemons.firstOrNull { it.spec.name == name } }.lastOrNull()?.restart()
+        }
+
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, ServerService::class.java))
         }
@@ -146,12 +160,15 @@ class ServerService : Service() {
     private var dashboard: Dashboard? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         active = true
+        // Install and update output survives the app being killed or updated.
+        Jobs.log.persistTo(java.io.File(Paths(this).logs, "jobs.log"))
         startInForeground()
         // Dock mode's "open when charging" listens for the charger while the server runs.
         DockLauncher.register(this)
@@ -162,7 +179,11 @@ class ServerService : Service() {
         wifiLock = getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "homedroid:server")
             .apply { setReferenceCounted(false); acquire() }
-        worker.execute(::launch)
+        // Without this, Wi-Fi drivers drop multicast and broadcast frames, so SSDP and mDNS
+        // clients only find Jellyfin and other services intermittently.
+        multicastLock = getSystemService(WifiManager::class.java)
+            .createMulticastLock("homedroid:discovery")
+            .apply { setReferenceCounted(false); acquire() }
         dashboard = Dashboard(this).also {
             try {
                 it.start()
@@ -171,6 +192,7 @@ class ServerService : Service() {
             }
         }
         current = this
+        worker.execute(::launch)
         scheduler.scheduleWithFixedDelay(::checkAutoDeploys, AUTO_DEPLOY_MINUTES, AUTO_DEPLOY_MINUTES, TimeUnit.MINUTES)
         // Phones joining or leaving change the balancer's upstreams.
         scheduler.scheduleWithFixedDelay({ runCatching { DeployOps(this, Paths(this)).refreshBalancer() } }, 1, AUTO_DEPLOY_MINUTES, TimeUnit.MINUTES)
@@ -226,6 +248,7 @@ class ServerService : Service() {
         dashboard?.stop()
         val app = applicationContext
         Thread({ runCatching { StatusWidget.refresh(app) } }, "widget").start()
+        multicastLock?.release()
         wifiLock?.release()
         wakeLock?.release()
         super.onDestroy()
@@ -253,7 +276,23 @@ class ServerService : Service() {
         }
         alpine.refreshShellRc()
         val cfg = Config(this)
-        val next = Supervisor(paths, Services.enabled(this, paths, cfg))
+        val domainError = try {
+            dashboard?.syncDomainsNow()
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        }
+        val gated = if (domainError != null && alpine.installed) {
+            val apps = Apps(this, paths)
+            val blocked = apps.installed()
+                .filter { !cfg.isDisabled(it.id) && it.authSetup != null && !AppAuth.isLoginConfigured(apps, it) }
+                .map { it.id }
+                .toSet()
+            if (blocked.isNotEmpty()) {
+                Jobs.line("Skipping unconfigured apps while domain gate failed: $domainError")
+            }
+            blocked
+        } else emptySet()
+        val next = Supervisor(paths, Services.enabled(this, paths, cfg, skipAppIds = gated + PausedApps.snapshot()))
         if (stopping) return
         ownedSupervisor = next
         supervisor = next
@@ -334,26 +373,24 @@ class ServerService : Service() {
         val error = try {
             if (action == ACTION_CLEAR) {
                 if (!apps.isInstalled(app)) throw java.io.IOException("${app.name} isn't installed")
-                apps.markInstalled(app, false)
-                worker.submit { shutdown(); launch() }.get()
-                wipe(app, apps, alpine, deleteLibrary)
-                // Recreates the default settings the install script writes.
-                val rc = alpine.run(app.install, Jobs::line)
-                apps.markInstalled(app, true)
-                if (rc == 0) null else "install script exited with $rc"
+                withAppStopped(app) {
+                    wipe(app, apps, alpine, deleteLibrary)
+                    // Recreates the default settings the install script writes.
+                    val rc = alpine.run(app.install, Jobs::line)
+                    if (rc == 0) null else "install script exited with $rc"
+                }
             } else if (action == ACTION_UPDATE) {
                 if (!apps.isInstalled(app)) throw java.io.IOException("${app.name} isn't installed")
-                // Stop it first: packages and images are replaced under it.
-                apps.markInstalled(app, false)
-                worker.submit { shutdown(); launch() }.get()
-                try {
-                    Jobs.line("Upgrading Alpine packages")
-                    val rc = alpine.run("apk update && apk upgrade --no-cache", Jobs::line)
-                    if (rc != 0) throw java.io.IOException("apk upgrade exited with $rc")
+                // Stop it first: packages and images are replaced under it. It stays installed
+                // throughout, even if the update fails half way or Android kills the app.
+                withAppStopped(app) {
+                    alpine.ensure(Jobs::line)
+                    if (app.update.kind == "apk") {
+                        Jobs.line("Upgrading Alpine packages")
+                        val rc = alpine.run("apk update && apk upgrade --no-cache", Jobs::line)
+                        if (rc != 0) throw java.io.IOException("apk upgrade exited with $rc")
+                    }
                     installApp(app, apps, alpine, paths)
-                } finally {
-                    // An app that was installed stays installed, even if the update failed half way.
-                    apps.markInstalled(app, true)
                 }
             } else if (install) {
                 installApp(app, apps, alpine, paths)
@@ -371,7 +408,11 @@ class ServerService : Service() {
             e.message ?: e.toString()
         }
         Jobs.finish(error)
-        if ((install || action == ACTION_CLEAR || action == ACTION_UPDATE) && apps.isInstalled(app)) worker.execute { shutdown(); launch() }
+        if (apps.isInstalled(app)) {
+            // A new app may need routes and a domain sync; an updated or cleared one only its own services.
+            if (install) worker.execute { shutdown(); launch() }
+            else if (action == ACTION_CLEAR || action == ACTION_UPDATE) startAppServices(app)
+        }
         when (action) {
             ACTION_UPDATE -> {
                 AppUpdates.invalidate()
@@ -379,6 +420,28 @@ class ServerService : Service() {
             }
             ACTION_INSTALL, ACTION_UNINSTALL, ACTION_CLEAR -> AppUpdates.invalidate(app.id)
         }
+    }
+
+    /**
+     * Runs [block] with only [app]'s services stopped; the rest of the server keeps running.
+     * [PausedApps] keeps a relaunch in the meantime from starting them again.
+     */
+    private fun <T> withAppStopped(app: AppDef, block: () -> T): T = PausedApps.during(listOf(app.id)) {
+        worker.submit { supervisor?.remove(app.serviceNames) }.get()
+        block()
+    }
+
+    /** Starts [app]'s services again after [withAppStopped], from fresh specs: an update can change them. */
+    private fun startAppServices(app: AppDef) = worker.execute {
+        val sv = supervisor
+        val paths = Paths(this)
+        // The domain gate is worked out by a full launch, so leave unconfigured login apps to it.
+        if (sv == null || (app.authSetup != null && !AppAuth.isLoginConfigured(Apps(this, paths), app))) {
+            shutdown(); launch()
+            return@execute
+        }
+        val names = app.serviceNames.toSet()
+        sv.add(Services.enabled(this, paths, Config(this), skipAppIds = PausedApps.snapshot()).filter { it.name in names })
     }
 
     private fun runMinecraftVersionJob(version: String) {
@@ -417,48 +480,48 @@ class ServerService : Service() {
         Jobs.begin("Updating ${targets.size} app${if (targets.size == 1) "" else "s"}")
         val succeeded = mutableListOf<String>()
         val failed = mutableListOf<Pair<String, String>>()
-        for (app in targets) apps.markInstalled(app, false)
-        try {
-            worker.submit { shutdown(); launch() }.get()
-            var apkUpgradeError: String? = null
-            if (targets.any { it.update.kind == "apk" }) {
-                Jobs.line("Upgrading Alpine packages")
-                try {
-                    alpine.ensure(Jobs::line)
-                    val rc = alpine.run("apk update && apk upgrade --no-cache", Jobs::line)
-                    if (rc != 0) apkUpgradeError = "apk upgrade exited with $rc"
-                } catch (e: Exception) {
-                    apkUpgradeError = e.message ?: e.toString()
-                }
-            }
-            targets.forEachIndexed { index, app ->
-                Jobs.step("Updating (${index + 1}/${targets.size}): ${app.name}")
-                val err = if (app.update.kind == "apk" && apkUpgradeError != null) {
-                    Jobs.line("Skipped ${app.name}: $apkUpgradeError")
-                    apkUpgradeError
-                } else {
+        // They stay installed throughout; only their services are held stopped.
+        PausedApps.during(targets.map { it.id }) {
+            try {
+                worker.submit { shutdown(); launch() }.get()
+                var apkUpgradeError: String? = null
+                if (targets.any { it.update.kind == "apk" }) {
+                    Jobs.line("Upgrading Alpine packages")
                     try {
-                        installApp(app, apps, alpine, paths)
+                        alpine.ensure(Jobs::line)
+                        val rc = alpine.run("apk update && apk upgrade --no-cache", Jobs::line)
+                        if (rc != 0) apkUpgradeError = "apk upgrade exited with $rc"
                     } catch (e: Exception) {
-                        e.message ?: e.toString()
+                        apkUpgradeError = e.message ?: e.toString()
                     }
                 }
-                if (err == null) {
-                    succeeded += app.name
-                } else {
-                    Jobs.line("${app.name} failed: $err")
-                    failed += app.name to err
+                targets.forEachIndexed { index, app ->
+                    Jobs.step("Updating (${index + 1}/${targets.size}): ${app.name}")
+                    val err = if (app.update.kind == "apk" && apkUpgradeError != null) {
+                        Jobs.line("Skipped ${app.name}: $apkUpgradeError")
+                        apkUpgradeError
+                    } else {
+                        try {
+                            installApp(app, apps, alpine, paths)
+                        } catch (e: Exception) {
+                            e.message ?: e.toString()
+                        }
+                    }
+                    if (err == null) {
+                        succeeded += app.name
+                    } else {
+                        Jobs.line("${app.name} failed: $err")
+                        failed += app.name to err
+                    }
+                }
+            } catch (e: Exception) {
+                val msg = e.message ?: e.toString()
+                for (app in targets) {
+                    if (app.name !in succeeded && failed.none { it.first == app.name }) {
+                        failed += app.name to msg
+                    }
                 }
             }
-        } catch (e: Exception) {
-            val msg = e.message ?: e.toString()
-            for (app in targets) {
-                if (app.name !in succeeded && failed.none { it.first == app.name }) {
-                    failed += app.name to msg
-                }
-            }
-        } finally {
-            for (app in targets) apps.markInstalled(app, true)
         }
         Jobs.finish(AppUpdatesCore.formatBatchSummary(targets.size, succeeded, failed))
         worker.execute { shutdown(); launch() }
@@ -478,13 +541,70 @@ class ServerService : Service() {
             if (Oci.isUpToDate(dir, ref)) {
                 Jobs.line("$ref already up to date")
             } else {
-                Oci(arch).pull(ref, dir, Jobs::line)
+                Oci(arch, zstd = { input -> alpineZstdStream(alpine, input) }).pull(ref, dir, Jobs::line)
             }
             alpine.prepareRootfs(dir)
         }
         val rc = alpine.run(app.install, Jobs::line)
         if (rc == 0) apps.markInstalled(app, true)
         return if (rc == 0) null else "install script exited with $rc"
+    }
+
+    /** Streams a zstd-compressed layer through Alpine's `zstd -dc` without closing [input]. */
+    private fun alpineZstdStream(alpine: Alpine, input: InputStream): InputStream {
+        if (!File(alpine.root, "usr/bin/zstd").exists()) {
+            val rc = alpine.run("apk add --no-cache zstd", Jobs::line)
+            if (rc != 0) throw IOException("apk add zstd exited with $rc")
+        }
+        val pb = ProcessBuilder(alpine.command(listOf("/usr/bin/zstd", "-dc")))
+            .directory(alpine.root)
+        pb.environment().putAll(alpine.processEnv())
+        val process = pb.start()
+        val pumpError = AtomicReference<IOException?>(null)
+        val pump = Thread({
+            try {
+                val buf = ByteArray(1 shl 16)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    process.outputStream.write(buf, 0, n)
+                }
+            } catch (e: IOException) {
+                pumpError.set(e)
+            } finally {
+                runCatching { process.outputStream.close() }
+            }
+        }, "oci-zstd-in").apply { isDaemon = true; start() }
+        val stderr = StringBuilder()
+        val errReader = Thread({
+            runCatching {
+                val buf = ByteArray(1024)
+                while (true) {
+                    val n = process.errorStream.read(buf)
+                    if (n < 0) break
+                    if (stderr.length < 8192) stderr.append(String(buf, 0, n, Charsets.UTF_8))
+                }
+            }
+        }, "oci-zstd-err").apply { isDaemon = true; start() }
+        return object : FilterInputStream(process.inputStream) {
+            private var closed = false
+            override fun close() {
+                if (closed) return
+                closed = true
+                // Drain trailing tar padding so zstd exits cleanly rather than hitting SIGPIPE.
+                val discard = ByteArray(1 shl 14)
+                runCatching { while (`in`.read(discard) >= 0) Unit }
+                runCatching { super.close() }
+                pump.join()
+                errReader.join()
+                val rc = process.waitFor()
+                if (rc != 0) {
+                    val detail = stderr.toString().trim()
+                    throw IOException(if (detail.isEmpty()) "zstd exited with $rc" else "zstd exited with $rc: $detail")
+                }
+                pumpError.get()?.let { throw it }
+            }
+        }
     }
 
     private fun restartNow() = worker.submit { shutdown(); launch() }.get()
@@ -623,7 +743,13 @@ class ServerService : Service() {
                 alpine.removeGuestHost(it)
             }
         if (deleteLibrary && library != null && library.isDirectory) {
-            Jobs.line("Deleting everything in the library")
+            val refused = LibraryDeleteCore.refuseWipe(library.path, Storage.volumes(this).map { it.root.path })
+            if (refused != null) {
+                Jobs.line("Kept the library: $refused")
+                return
+            }
+            val sharing = apps.sharing(app).map { it.name }
+            Jobs.line("Deleting everything in the library ${library.path}" + if (sharing.isEmpty()) "" else " (also used by ${sharing.joinToString(", ")})")
             library.listFiles().orEmpty().forEach(alpine::removeGuestHost)
         }
     }

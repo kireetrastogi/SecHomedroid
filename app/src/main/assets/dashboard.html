@@ -54,8 +54,10 @@ try {
 [data-skin="contrast-light"] { color-scheme: light; --bg: #ffffff; --surface: #ffffff; --surface-2: #f3f3f3; --line: #505050; --line-2: #303030; --text: #000000; --text-2: #1a1a1a; --muted: #333333; --accent: #0030c8; --on-accent: #ffffff; --ok: #00601f; --warn: #7a3f00; --bad: #a40000; --on-danger: #ffffff; --code: #eeeeee; --term-bg: #000000; --term-fg: #ffffff; }
 [data-skin="terminal"] { color-scheme: dark; --bg: #050a06; --surface: #0a120c; --surface-2: #0e1a10; --line: #1d3a22; --line-2: #4f8a5b; --text: #b9f5c4; --text-2: #8fd69d; --muted: #78bd86; --accent: #3dff7f; --on-accent: #031208; --ok: #3dff7f; --warn: #e8d44d; --bad: #ff7a6e; --on-danger: #050a06; --code: #040804; --term-bg: #030703; --term-fg: #b9f5c4; }
 [data-skin="lavender"] { color-scheme: light; --bg: #f4f1fb; --surface: #ffffff; --surface-2: #faf8ff; --line: #e2dcf2; --line-2: #8479a6; --text: #1f1a33; --text-2: #4d4668; --muted: #5f5880; --accent: #6a43d8; --on-accent: #ffffff; --ok: #177a46; --warn: #a1520a; --bad: #c0263c; --on-danger: #ffffff; --code: #eeeaf8; --term-bg: #1f1a33; --term-fg: #f1eefc; }
-:root, [data-skin="homedroid-light"], [data-skin="paper"], [data-skin="solar"], [data-skin="contrast-light"], [data-skin="lavender"] { --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06); --pop: 0 12px 32px rgba(16,24,40,.16); --k-video: #7c3aed; --k-image: #137035; --k-audio: #8c5300; --k-archive: #b3261e; }
-[data-skin="homedroid-dark"], [data-skin="oled"], [data-skin="midnight"], [data-skin="forest"], [data-skin="ember"], [data-skin="nordic"], [data-skin="contrast-dark"], [data-skin="terminal"] { --shadow: none; --pop: 0 12px 32px rgba(0,0,0,.5); --k-video: #a78bfa; --k-image: #4ade80; --k-audio: #fbbf24; --k-archive: #f87171; }
+[data-skin="el-capitane"] { color-scheme: light; --bg: #ececee; --surface: #ffffff; --surface-2: #f5f5f7; --line: #d2d2d7; --line-2: #808086; --text: #1d1d1f; --text-2: #424245; --muted: #5e5e63; --accent: #0066cc; --on-accent: #ffffff; --ok: #1d7a34; --warn: #9c4d00; --bad: #c4001a; --on-danger: #ffffff; --code: #f2f2f5; --term-bg: #1e1e1e; --term-fg: #f5f5f7; }
+[data-skin="el-capitane-dark"] { color-scheme: dark; --bg: #1c1c1e; --surface: #262628; --surface-2: #2d2d30; --line: #3a3a3d; --line-2: #7c7c82; --text: #f5f5f7; --text-2: #d1d1d6; --muted: #a1a1a6; --accent: #58a9ff; --on-accent: #001a33; --ok: #30d158; --warn: #ffb340; --bad: #ff6961; --on-danger: #1c1c1e; --code: #1a1a1c; --term-bg: #121214; --term-fg: #f5f5f7; }
+:root, [data-skin="homedroid-light"], [data-skin="paper"], [data-skin="solar"], [data-skin="contrast-light"], [data-skin="lavender"], [data-skin="el-capitane"] { --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06); --pop: 0 12px 32px rgba(16,24,40,.16); --k-video: #7c3aed; --k-image: #137035; --k-audio: #8c5300; --k-archive: #b3261e; }
+[data-skin="homedroid-dark"], [data-skin="oled"], [data-skin="midnight"], [data-skin="forest"], [data-skin="ember"], [data-skin="nordic"], [data-skin="contrast-dark"], [data-skin="terminal"], [data-skin="el-capitane-dark"] { --shadow: none; --pop: 0 12px 32px rgba(0,0,0,.5); --k-video: #a78bfa; --k-image: #4ade80; --k-audio: #fbbf24; --k-archive: #f87171; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: calc(14px * var(--fs)); line-height: var(--lh); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
@@ -88,6 +90,9 @@ main { min-width: 0; padding: 28px clamp(16px, 4vw, 40px) 48px; max-width: 1180p
 .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .page-head h1 { font-size: calc(22px * var(--fs)); line-height: 1.2; margin: 0; letter-spacing: -.02em; font-weight: 650; }
 .page-head .sub { color: var(--muted); font-size: calc(13px * var(--fs)); margin-top: 2px; }
+/* A heading that opens a card sits on the card's padding, not on a section gap as well. */
+.card > h2:first-child, .card > .job-head:first-child > h2, .card > .job-head:first-child > h3 { margin-top: 0; }
+.job-head > .btn { flex-shrink: 0; }
 h2 { font-size: calc(12px * var(--fs)); font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin: 28px 0 10px; }
 @media (max-width: 860px) {
   .shell { display: block; }
@@ -205,6 +210,23 @@ pre { margin: 0; background: var(--code); border-radius: var(--r-sm); padding: 1
 .seg { display: inline-flex; background: var(--code); border-radius: var(--r-sm); padding: 3px; gap: 2px; }
 .seg button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; font-size: calc(13px * var(--fs)); font-weight: 550; color: var(--muted); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.seg[data-mc-presets] { display: flex; flex-wrap: nowrap; width: 100%; }
+.seg[data-mc-presets] button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 8px; }
+/* Minecraft settings: one crisp block per decision, in the order a phone has to make it. */
+.mc-section { display: flex; flex-direction: column; gap: 10px; padding: 14px; min-width: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.mc-section-title { margin: 0; font-size: calc(11.5px * var(--fs)); font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+/* The Advanced block hides everything a first run does not need, one tap away. */
+.mc-advanced { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.mc-advanced > summary { display: flex; align-items: center; gap: 10px; padding: 14px; list-style: none; cursor: pointer; }
+.mc-advanced > summary::-webkit-details-marker { display: none; }
+.mc-advanced-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mc-advanced-title { font-size: calc(13.5px * var(--fs)); font-weight: 650; color: var(--text); }
+.mc-advanced-chev { display: inline-flex; flex: none; color: var(--muted); transition: transform .14s var(--ease); }
+.mc-advanced[open] > summary .mc-advanced-chev { transform: rotate(90deg); }
+.mc-advanced-body { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-top: 1px solid var(--line); }
+@media (max-width: 520px) {
+  .seg[data-mc-presets] button { font-size: calc(12px * var(--fs)); padding: 6px 4px; }
+}
 .hist { max-height: 360px; overflow: auto; }
 .hist .item { min-height: 0; padding: 6px 16px; gap: 10px; }
 .hist .item .mono { white-space: pre-wrap; word-break: break-all; }
@@ -662,6 +684,17 @@ html[data-width="full"] main { max-width: none; }
   html[data-layout="kiosk"] #dock { display: flex; position: fixed; inset: auto 0 0 0; z-index: 25; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface-2); border-top: 1px solid var(--line); overflow-x: auto; }
   html[data-layout="kiosk"] .top .nodesel select { min-height: 48px; }
 }
+/* Direct link (/ai, /files, …): one menu only, with a way back to the whole dashboard */
+.solo-only { display: none; }
+html[data-solo] .solo-only { display: inline-flex; }
+html[data-solo] .top .brand { display: flex; }
+html[data-solo] .side, html[data-solo] #navToggle, html[data-solo] #sidebarCollapse, html[data-solo] .context-label,
+html[data-solo] #inspector, html[data-solo] #commandOpen, html[data-solo] #navBackdrop, html[data-solo] #dock,
+html[data-solo] [data-act="customize"] { display: none !important; }
+@media (min-width: 861px) {
+  html[data-solo] .shell { grid-template-columns: minmax(0, 1fr); }
+  html[data-solo] .top, html[data-solo] main { grid-column: 1; }
+}
 #dock a { white-space: nowrap; flex: 1 0 92px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px; border-radius: var(--r); color: var(--text-2); font-size: var(--text-sm); font-weight: 550; text-decoration: none; border: 1px solid transparent; }
 #dock a svg.i { width: 24px; height: 24px; }
 #dock a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -912,7 +945,7 @@ details > summary { cursor: pointer; }
 .doxcol:hover { background: var(--hover); text-decoration: none; }
 .doxcol[aria-current] { background: var(--accent-soft); color: var(--accent); }
 .dox { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 760px) { .dox { grid-template-columns: 1fr; } .doxcols { flex-direction: row; overflow-x: auto; } .doxcol { white-space: nowrap; } }
+@media (max-width: 760px) { .dox { grid-template-columns: minmax(0, 1fr); } .doxcols { flex-direction: row; overflow-x: auto; } .doxcol { white-space: nowrap; } }
 .doc { margin-bottom: 10px; overflow: hidden; }
 .doc-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .docjson { border-radius: 0; max-height: 260px; background: none; white-space: pre; }
@@ -1054,6 +1087,46 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
 .rule { border-top: 1px solid var(--line); }
 .max { max-width: 70ch; }
 @media (max-width: 640px) { .mrow { grid-template-columns: minmax(0, 1fr) auto; } .mrow .ml { grid-column: 1 / -1; } .todo li { flex-wrap: wrap; } .todo li .btn { margin-left: 0; } }
+
+/* El Capitane: macOS-style materials. Colours come from the theme tokens above; these rules only add
+   translucency, hairlines, selection and control styling, and leave radius, density and shadow prefs alone. */
+html[data-skin^="el-capitane"] { --hair: color-mix(in srgb, var(--text) 13%, transparent); --mac-glass: color-mix(in srgb, var(--surface) 70%, transparent); --mac-ring: 0 0 0 3.5px color-mix(in srgb, var(--accent) 40%, transparent); }
+html[data-skin="el-capitane"]:not([data-bg]) body, html[data-skin="el-capitane"][data-bg="none"] body { background: linear-gradient(165deg, #e6ebf3 0%, #eeedf2 45%, #f2eef0 100%) fixed; }
+html[data-skin="el-capitane-dark"]:not([data-bg]) body, html[data-skin="el-capitane-dark"][data-bg="none"] body { background: linear-gradient(165deg, #1a1d25 0%, #1c1c1f 50%, #211e23 100%) fixed; }
+html[data-skin^="el-capitane"] body { letter-spacing: -.003em; text-rendering: optimizeLegibility; }
+html[data-skin^="el-capitane"] .side, html[data-skin^="el-capitane"] .top { background: var(--mac-glass); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); }
+html[data-skin="el-capitane"] .side { background: color-mix(in srgb, #e8e8ed 74%, transparent); }
+html[data-skin="el-capitane-dark"] .side { background: color-mix(in srgb, #2a2a2e 74%, transparent); }
+html[data-skin^="el-capitane"] .side { border-right: .5px solid var(--hair); }
+html[data-skin^="el-capitane"] .top { border-bottom: .5px solid var(--hair); }
+/* Window controls only where the sidebar is wide enough to hold them (not rail, top bar or icons-only). */
+html[data-skin^="el-capitane"]:is(:not([data-layout]), [data-layout="sidebar"], [data-layout="split"]) body:not(.nav-collapsed) .side > .brand { flex-wrap: wrap; row-gap: 14px; }
+html[data-skin^="el-capitane"]:is(:not([data-layout]), [data-layout="sidebar"], [data-layout="split"]) body:not(.nav-collapsed) .side > .brand::before { content: ""; flex: 0 0 100%; height: 12px; background: radial-gradient(circle at 6px 6px, #ff5f57 5px, color-mix(in srgb, #ff5f57 70%, black) 5.5px, transparent 6px), radial-gradient(circle at 26px 6px, #febc2e 5px, color-mix(in srgb, #febc2e 70%, black) 5.5px, transparent 6px), radial-gradient(circle at 46px 6px, #28c840 5px, color-mix(in srgb, #28c840 70%, black) 5.5px, transparent 6px); background-repeat: no-repeat; background-size: 52px 12px; }
+html[data-skin^="el-capitane"] .nav a { border: 0; border-radius: 6px; min-height: 30px; padding: 5px 10px; color: var(--text); font-weight: 500; box-shadow: none; transition: background var(--duration-fast), color var(--duration-fast); }
+html[data-skin^="el-capitane"] .nav a svg { color: var(--accent); }
+html[data-skin^="el-capitane"] .nav a:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+html[data-skin^="el-capitane"] .nav a[aria-current="page"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+html[data-skin^="el-capitane"] .nav a[aria-current="page"] svg { color: var(--on-accent); }
+html[data-skin^="el-capitane"] .page-head h1 { font-weight: 700; letter-spacing: -.025em; }
+html[data-skin^="el-capitane"] .card { border: .5px solid var(--hair); }
+html[data-skin="el-capitane"]:not([data-shadow="flat"]) .card { box-shadow: 0 0 0 .5px rgba(0,0,0,.02), 0 1px 2px rgba(0,0,0,.05), 0 6px 16px rgba(0,0,0,.04); }
+html[data-skin="el-capitane-dark"]:not([data-shadow="flat"]) .card { box-shadow: inset 0 .5px 0 rgba(255,255,255,.06), 0 1px 3px rgba(0,0,0,.35); }
+html[data-skin^="el-capitane"] .btn:not(.primary):not(.ghost):not(.warn):not(.solid) { border: .5px solid color-mix(in srgb, var(--text) 20%, transparent); background: linear-gradient(var(--surface), color-mix(in srgb, var(--surface) 95%, var(--text))); box-shadow: 0 .5px 1.5px rgba(0,0,0,.1); font-weight: 500; }
+html[data-skin^="el-capitane"] .btn:not(.primary):not(.ghost):not(.warn):not(.solid):hover { background: color-mix(in srgb, var(--surface) 92%, var(--text)); }
+html[data-skin^="el-capitane"] .btn.primary { background: linear-gradient(color-mix(in srgb, var(--accent) 86%, white), var(--accent)); border: .5px solid color-mix(in srgb, var(--accent) 78%, black); box-shadow: 0 .5px 1.5px rgba(0,0,0,.18), inset 0 .5px 0 rgba(255,255,255,.22); font-weight: 500; }
+html[data-skin^="el-capitane"] .btn.primary:hover { background: var(--accent); }
+html[data-skin^="el-capitane"] .btn:focus-visible, html[data-skin^="el-capitane"] .switch:focus-visible, html[data-skin^="el-capitane"] .nav a:focus-visible { outline: none; box-shadow: var(--mac-ring); }
+html[data-skin^="el-capitane"] :is(input, select, textarea) { border: .5px solid color-mix(in srgb, var(--text) 24%, transparent); box-shadow: inset 0 .5px 1px rgba(0,0,0,.06); }
+html[data-skin^="el-capitane"] :is(input, select, textarea):focus { outline: none; border-color: var(--accent); box-shadow: var(--mac-ring); }
+html[data-skin^="el-capitane"] .seg { background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 8px; padding: 2px; }
+html[data-skin^="el-capitane"] .seg button { border-radius: 6px; }
+html[data-skin^="el-capitane"] .seg button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 0 0 .5px rgba(0,0,0,.06), 0 1px 2px rgba(0,0,0,.16); }
+html[data-skin^="el-capitane"] dialog { border: .5px solid var(--hair); border-radius: 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.1), 0 24px 72px rgba(0,0,0,.3); }
+html[data-skin^="el-capitane"] dialog::backdrop { background: rgba(0,0,0,.2); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+html[data-skin^="el-capitane"] dialog[open] { animation: mac-sheet .32s var(--ease); }
+@keyframes mac-sheet { from { opacity: 0; transform: translateY(-10px) scale(.985); } }
+html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { html[data-skin^="el-capitane"] .side, html[data-skin^="el-capitane"] .top { background: var(--surface); } }
 </style>
 </head>
 <body>
@@ -1210,6 +1283,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
   <header class="top">
     <button class="btn ghost icon" id="navToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="i"><use href="#i-menu"/></svg></button>
     <div class="brand"><img src="/favicon.svg" alt="">Homedroid</div>
+    <a href="/" class="btn ghost icon solo-only" data-dl="openDashboard" title="Open dashboard" aria-label="Open dashboard"><svg class="i"><use href="#i-overview"/></svg></a>
     <button class="btn ghost icon" id="sidebarCollapse" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
     <span class="context-label">Workspace <b>/</b></span>
     <label class="nodesel hidden" data-nodewrap><select data-nodesel aria-label="Phone to manage"></select></label>
@@ -1218,6 +1292,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
     <button class="btn command-trigger" id="commandOpen" aria-label="Jump to a page or action" aria-haspopup="dialog"><svg class="i"><use href="#i-terminal"/></svg><span>Jump to…</span><kbd>⌘ K / Ctrl K</kbd></button>
     <button class="btn ghost icon" data-act="customize" title="Customize the dashboard" aria-label="Customize the dashboard"><svg class="i"><use href="#i-sliders"/></svg></button>
     <a href="#settings" class="btn ghost icon hidden" data-update-pill title="Update available" aria-label="Update available" style="color:var(--accent)"><svg class="i"><use href="#i-sparkle"/></svg><span class="sr"></span></a>
+    <div class="row solo-only"><button class="btn ghost sm" data-act="theme" data-dl="colourMode" title="Colour mode: system, light or dark"><svg class="i"><use href="#i-auto" data-themeicon/></svg><span data-themelabel>Auto</span></button><button class="btn ghost sm" data-act="logout"><svg class="i"><use href="#i-logout"/></svg><span data-dl-text="logout">Log out</span></button></div>
   </header>
 
   <aside id="inspector" aria-label="Live inspector">
@@ -1370,7 +1445,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
     </section>
 
     <section data-view="network" class="hidden">
-      <div class="page-head"><h1>Network</h1><p class="hint">Diagnostics from the selected phone.</p></div>
+      <div class="page-head"><div><h1>Network</h1><div class="sub">Diagnostics from the selected phone.</div></div></div>
       <div class="card pad"><h2>This phone's network</h2><div id="netPhone"></div><div id="netTraffic"></div></div>
       <div class="card pad" style="margin-top:16px">
         <div class="job-head"><h2 class="grow">Devices on this network</h2><button class="btn primary sm" data-act="netDiscover" id="netDiscover">Discover</button><button class="btn sm" data-act="netDiscoveryCancel" id="netDiscoveryCancel" disabled>Cancel</button></div>
@@ -1445,12 +1520,19 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       <div class="card pad ipcam-stack" id="passkeyBox"><div class="skeleton" style="width:40%"></div></div>
       <h2>Appearance</h2>
       <div class="card pad ipcam-stack" id="appearanceBox">
-        <div class="row"><div class="grow"><div style="font-weight:600" data-appear-summary>Theme, layout and fonts</div><div class="hint">Layouts, 13 themes, fonts, widgets and OLED burn-in care. Saved on this phone, so every browser gets the same look.</div></div>
+        <div class="row"><div class="grow"><div style="font-weight:600" data-appear-summary>Theme, layout and fonts</div><div class="hint">Layouts, 15 themes, fonts, widgets and OLED burn-in care. Saved on this phone, so every browser gets the same look.</div></div>
           <button class="btn primary" type="button" data-act="customize">Customize…</button></div>
         <div class="row"><span class="hint">Colour mode</span><div class="seg" role="group" aria-label="Colour mode"><button type="button" data-act="themeMode" data-mode="system">System</button><button type="button" data-act="themeMode" data-mode="light">Light</button><button type="button" data-act="themeMode" data-mode="dark">Dark</button></div></div>
       </div>
       <h2>App updates</h2>
       <div class="card pad ipcam-stack" id="updateBox"><div class="skeleton" style="width:40%"></div></div>
+      <h2 id="diagTitle">Diagnostics</h2>
+      <div class="card pad ipcam-stack" id="diagBox">
+        <div class="hint" id="diagHint">A report with logs for bug reports. Passwords, keys and tokens are removed; check it before sharing.</div>
+        <div class="row ipcam-actions">
+          <button class="btn primary" type="button" id="diagCopyBtn" data-act="diagCopy">Copy report</button>
+          <button class="btn" type="button" id="diagDownloadBtn" data-act="diagDownload">Download</button></div>
+      </div>
       <input type="file" id="aiRuntimePick" accept=".gz,application/gzip" class="hidden">
       <input type="file" id="apkPick" accept=".apk,application/vnd.android.package-archive" class="hidden">
       <h2>Connections</h2>
@@ -1625,7 +1707,7 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
       <div class="two">
         <div class="card pad stack"><div class="row"><b class="grow">Your address</b><span class="mono badge plain" id="fwYou" style="font-size:var(--text-sm)">…</span></div>
           <div class="hint">How rules are checked, in plain words:</div>
-          <ol class="hint" style="margin:0;padding-left:20px;display:grid;gap:6px"><li>This phone itself (and a tunnel running on it) is <b>always let in</b>, so you can’t lock yourself out of the phone.</li>
+          <ol class="hint" style="margin:0;padding-left:20px;display:grid;gap:6px"><li>The Homedroid control panel on this phone is <b>always let in</b>, so you can’t lock yourself out of the phone. Tunnels, Tailscale and other programs on the phone appear as <span class="mono">127.0.0.1</span> and follow the rules below, so Allow that address to let them in.</li>
             <li>If a <b>Deny</b> rule matches a visitor’s address, they are blocked. Deny always wins, so the order of the rules doesn’t matter.</li>
             <li>If there are <b>Allow</b> rules for a part (dashboard or web sites), only addresses matching one of them get in. With no Allow rules, everyone who isn’t denied gets in.</li></ol></div>
         <div class="card pad stack"><b>Try an address</b><input id="fwTestIp" data-input="fwTest" class="mono" placeholder="203.0.113.7" aria-label="Address to test" spellcheck="false" autocomplete="off"><div id="fwTestOut" class="row" style="flex-wrap:wrap"></div>
@@ -1699,7 +1781,8 @@ textarea.pem { min-height: 130px; resize: vertical; white-space: pre; overflow: 
 <dialog aria-labelledby="modalTitle" id="modal"><form method="dialog" id="modalForm"></form></dialog>
 <dialog aria-labelledby="logTitle" id="logs" class="wide">
   <div class="dlg-head"><h3 id="logTitle"></h3><button class="btn ghost icon" data-act="closeLogs" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
-  <div style="padding:0 18px 18px"><pre id="logBody" style="height:min(62vh,560px)"></pre></div>
+  <div style="padding:0 18px 18px"><pre id="logBody" style="height:min(62vh,560px)"></pre>
+    <div class="row" style="margin-top:10px"><button class="btn sm" type="button" id="logDiagBtn" data-act="diagCopy">Copy diagnostics</button></div></div>
 </dialog>
 <dialog aria-labelledby="previewTitle" id="preview" class="wide">
   <div class="dlg-head"><h3 id="previewTitle" class="ellipsis"></h3>
@@ -1818,12 +1901,17 @@ async function run(promise, done) {
 }
 
 // ---- Dialogs and menus -----------------------------------------------------------------
-/** A modal with optional checkboxes and one text field; resolves {checks, value}, or null if cancelled. */
+/**
+ * A modal with optional checkboxes and one text field; resolves {checks, value}, or null if cancelled.
+ * Nested: when #modal is already open, the question opens its own transient <dialog> on
+ * document.body, so the sheet underneath keeps its form, its onclose handler and its state.
+ */
 function ask({title, text = '', html = '', confirm = 'OK', cancel = 'Cancel', locale = null, danger = false, checks = [], input = null}) {
-  const dlg = $('#modal'), form = $('#modalForm');
+  const main = $('#modal'), nested = !!main?.open;
   const langAttr = locale ? ` lang="${esc(locale)}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}"` : '';
-  form.innerHTML = `<div${langAttr}>
-    <div class="dlg-head"><h3 id="modalTitle">${esc(title)}</h3></div>
+  // #modal already carries aria-labelledby="modalTitle", so a nested question drops the id.
+  const markup = `<div${langAttr}>
+    <div class="dlg-head"><h3${nested ? '' : ' id="modalTitle"'}>${esc(title)}</h3></div>
     <div class="dlg-body">
       ${text ? `<div>${esc(text)}</div>` : ''}${html}
       ${checks.map((c, i) => `<label class="check"><input type="checkbox" name="c${i}"><span>${esc(c.label)}${c.hint ? `<br><span class="hint">${esc(c.hint)}</span>` : ''}</span></label>`).join('')}
@@ -1833,11 +1921,27 @@ function ask({title, text = '', html = '', confirm = 'OK', cancel = 'Cancel', lo
       <button class="btn ${danger ? 'danger solid' : 'primary'}" value="ok">${esc(confirm)}</button>
       <button class="btn" value="cancel" formnovalidate>${esc(cancel)}</button>
     </div></div>`;
+  // Nested questions render in the top layer above the open sheet instead of reusing #modal.
+  let dlg, form;
+  if (nested) {
+    dlg = document.createElement('dialog');
+    dlg.setAttribute('data-ask-nested', '');
+    dlg.innerHTML = `<form method="dialog">${markup}</form>`;
+    form = dlg.firstElementChild;
+    document.body.append(dlg);
+  } else {
+    dlg = main; form = $('#modalForm');
+    form.innerHTML = markup;
+  }
   return new Promise(resolve => {
-    dlg.onclose = () => resolve(dlg.returnValue !== 'ok' ? null : {
-      checks: checks.map((_, i) => form.elements['c' + i].checked),
-      value: input ? form.elements.value.value.trim() : '',
-    });
+    dlg.onclose = () => {
+      const result = dlg.returnValue !== 'ok' ? null : {
+        checks: checks.map((_, i) => form.elements['c' + i].checked),
+        value: input ? form.elements.value.value.trim() : '',
+      };
+      if (nested) dlg.remove();
+      resolve(result);
+    };
     dlg.returnValue = '';
     dlg.showModal();
     const field = form.elements.value;
@@ -1888,6 +1992,8 @@ const SKINS = [
   {id: 'solar', name: 'Solar Light', dark: false, bg: '#fdf6e3', surface: '#fffbee', text: '#2d3d44', accent: '#1b64a0'},
   {id: 'lavender', name: 'Lavender', dark: false, bg: '#f4f1fb', surface: '#ffffff', text: '#1f1a33', accent: '#6a43d8'},
   {id: 'contrast-light', name: 'High Contrast Light', dark: false, bg: '#ffffff', surface: '#ffffff', text: '#000000', accent: '#0030c8'},
+  {id: 'el-capitane', name: 'El Capitane', dark: false, bg: '#ececee', surface: '#ffffff', text: '#1d1d1f', accent: '#0066cc'},
+  {id: 'el-capitane-dark', name: 'El Capitane Dark', dark: true, bg: '#1c1c1e', surface: '#262628', text: '#f5f5f7', accent: '#58a9ff'},
 ];
 const LAYOUTS = [
   {id: 'sidebar', name: 'Sidebar', desc: 'Grouped navigation on the left'},
@@ -2072,6 +2178,7 @@ const PRESETS = [
   {id: 'minimal', name: 'Minimal', desc: 'Focus layout, light and quiet', patch: {layout: {shell: 'focus', width: 'fixed', overview: 'cards'}, theme: {mode: 'system', light: 'homedroid-light', dark: 'homedroid-dark', density: 'spacious', shadow: 'flat'}, font: {ui: 'system', head: 'inherit'}}},
   {id: 'kiosk', name: 'Kiosk', desc: 'Wall tablet: OLED Black, big numbers, burn-in care', patch: {layout: {shell: 'kiosk', overview: 'big'}, theme: {mode: 'fixed', skin: 'oled', shadow: 'flat'}, oled: {shift: true, idleMin: 5, dim: true, lowLum: true, swap: false, keepOn: true}, font: {scale: 110, tnum: true}}},
   {id: 'paper', name: 'Paper', desc: 'Warm light theme with serif type', patch: {layout: {shell: 'sidebar', width: 'fixed', overview: 'cards'}, theme: {mode: 'fixed', skin: 'paper', bg: 'grain', shadow: 'soft'}, font: {ui: 'serif', head: 'serif', hw: 700}}},
+  {id: 'el-capitane', name: 'El Capitane', desc: 'macOS-style glass sidebar, follows light and dark', patch: {layout: {shell: 'sidebar', width: 'fixed', overview: 'bento'}, theme: {mode: 'system', light: 'el-capitane', dark: 'el-capitane-dark', radius: 'rounded', density: 'comfortable', shadow: 'soft', bg: 'none'}, font: {ui: 'system', head: 'inherit'}}},
 ];
 function applyPreset(p, id) {
   const preset = PRESETS.find(x => x.id === id); if (!preset) return p;
@@ -2245,14 +2352,44 @@ setSidebar(false, false);
 
 // ---- Routing and polling ---------------------------------------------------------------
 // The tab (and the open folder) live in the URL hash, so reloads and the back button work.
+// A tab path ("/ai", "/files") shows just that menu, so one page can be bookmarked on its own.
+// The list mirrors DirectLinksCore.kt and leaves out "mcp", whose path belongs to MCP clients.
 // Only the visible tab polls, never while the page is hidden, faster only while a job runs.
+const SOLO_TABS = [...new Set($$('.nav a[data-tab]').map(a => a.dataset.tab))].filter(id => id !== 'mcp');
+/** The menu a path opens, or null for every other address. One trailing slash is allowed. */
+function tabForPath(pathname) {
+  try { pathname = decodeURIComponent(pathname); } catch (e) { /* keep the raw path */ }
+  const id = pathname.replace(/\/$/, '').slice(1);
+  return SOLO_TABS.includes(id) ? id : null;
+}
+const directLinkCopy = {
+  en: {openDashboard: 'Open dashboard', openNewTab: 'Open in new tab', copyLink: 'Copy direct link', copied: 'Direct link copied', logout: 'Log out', colourMode: 'Colour mode: system, light or dark'},
+  'pt-BR': {openDashboard: 'Abrir o painel', openNewTab: 'Abrir em nova guia', copyLink: 'Copiar link direto', copied: 'Link direto copiado', logout: 'Sair', colourMode: 'Modo de cor: sistema, claro ou escuro'},
+  ar: {openDashboard: 'فتح لوحة التحكم', openNewTab: 'فتح في علامة تبويب جديدة', copyLink: 'نسخ الرابط المباشر', copied: 'تم نسخ الرابط المباشر', logout: 'تسجيل الخروج', colourMode: 'وضع الألوان: تلقائي أو فاتح أو داكن'},
+};
+const directLinkText = () => directLinkCopy[moduleConnectionLocale()] || directLinkCopy.en;
+$$('[data-dl]').forEach(el => { const text = directLinkText()[el.dataset.dl]; el.title = text; if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', text); });
+$$('[data-dl-text]').forEach(el => { el.textContent = directLinkText()[el.dataset.dlText]; });
+let soloTab = tabForPath(location.pathname);
+if (soloTab) document.documentElement.dataset.solo = soloTab;
+// If the pinned menu is switched off (Wake on LAN, IPCam, Network), fall back to the whole dashboard.
+function leaveSoloIfHidden() {
+  const link = soloTab && $$('.nav a[data-tab]').find(a => a.dataset.tab === soloTab);
+  if (!link?.classList.contains('hidden')) return;
+  soloTab = null;
+  delete document.documentElement.dataset.solo;
+}
 const POLL = {overview: 5000, modules: 5000, deploys: 6000, files: 0, ssh: 10000, camera: 3000, settings: 0, cluster: 4000, cameras: 5000, ai: 4000, wol: 5000};
 const pageLoaders = {};
 function registerPage(id, loader, interval = 0) { pageLoaders[id] = loader; POLL[id] = interval; }
-let tab = 'overview', authed = false, pollTimer = 0, seq = 0, busyJob = false;
+let tab = 'overview', authed = false, pollTimer = 0, seq = 0, busyJob = false, routed = false;
 function route() {
   setSidebar(false);
-  const [t, ...rest] = location.hash.slice(1).split('/').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
+  // The first route runs before the module switches are known, so only later ones may drop the pinned menu.
+  if (routed) leaveSoloIfHidden();
+  routed = true;
+  const [hash, ...rest] = location.hash.slice(1).split('/').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
+  const t = soloTab || hash;
   if (tab === 'camera' && t !== 'camera') { stopListening(); closeLive(); }
   if (tab === 'cameras' && t !== 'cameras') stopWall();
   tab = t in POLL ? t : 'overview';
@@ -2266,6 +2403,18 @@ function route() {
   refresh();
 }
 addEventListener('hashchange', route);
+// Long-press (Android) or right-click a menu item to bookmark that page on its own.
+// iOS long-press never fires contextmenu; the paths stay copyable from the address bar.
+document.addEventListener('contextmenu', e => {
+  const link = e.target.closest?.('.nav a[data-tab]');
+  if (!link || !SOLO_TABS.includes(link.dataset.tab)) return;
+  e.preventDefault();
+  const url = location.origin + '/' + link.dataset.tab;
+  openMenu(link, [
+    {icon: 'external', label: directLinkText().openNewTab, run: () => window.open(url, '_blank', 'noopener,noreferrer')},
+    {icon: 'copy', label: directLinkText().copyLink, run: () => copyText(url, directLinkText().copied)},
+  ]);
+});
 
 async function refresh() {
   clearTimeout(pollTimer);
@@ -2374,11 +2523,11 @@ function spark(series, max, cls = ['']) {
 const rate = b => b < 1024 ? b + ' B/s' : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' KB/s' : (b / 1048576).toFixed(1) + ' MB/s';
 // ---- Modules ---------------------------------------------------------------------------
 const MODULE_LOGOS = new Set([
-  'adguard', 'filex', 'homeassistant', 'immich', 'jellyfin', 'mosquitto', 'prowlarr',
-  'qbittorrent', 'radarr', 'seerr', 'sonarr', 'stalwart', 'syncthing', 'tailscale', 'vaultwarden',
+  'adguard', 'audiobookshelf', 'filex', 'fireshare', 'homeassistant', 'immich', 'jellyfin', 'mosquitto', 'prowlarr',
+  'qbittorrent', 'radarr', 'romm', 'seerr', 'sonarr', 'stalwart', 'syncthing', 'tailscale', 'vaultwarden',
 ]);
 const MODULE_GLYPHS = new Map([
-  ['ai', 'sparkle'], ['aria2', 'download'], ['camera', 'camera'], ['network', 'net'],
+  ['ai', 'sparkle'], ['aria2', 'download'], ['camera', 'camera'], ['n8n', 'flow'], ['network', 'net'],
   ['repeater', 'wifi'], ['solver', 'shield'], ['ssh', 'terminal'], ['tunnel', 'cloud'],
   ['web', 'globe'], ['wol', 'power'],
 ]);
@@ -2435,6 +2584,26 @@ const localizedModules = {
     'pt-BR': {name: 'Proteção da bateria', description: 'Para um telefone que fica sempre na tomada: liga e desliga uma tomada inteligente para a bateria ficar entre dois níveis, em vez de parada em 100%.', note: 'Verifica a bateria uma vez por minuto e envia uma requisição quando a tomada precisa alternar.', open: 'Abrir', setUp: 'Configurar'},
     ar: {name: 'حماية البطارية', description: 'لهاتف يبقى موصولًا بالشاحن دائمًا: تشغّل مقبسًا ذكيًا وتطفئه لتبقى البطارية بين مستويين بدل أن تبقى عند 100%.', note: 'تفحص البطارية مرة كل دقيقة وترسل طلبًا واحدًا عندما يجب أن يبدّل المقبس حالته.', open: 'فتح', setUp: 'إعداد'},
   },
+  audiobookshelf: {
+    en: {
+      description: 'Stream audiobooks and podcasts and sync your listening progress across devices.',
+      note: 'Direct playback uses little CPU. Scans and audio conversion can use more.',
+      noticeSetup: 'First-run setup required — port 13378 stays closed until you set up the admin login in Homedroid.',
+      noticeReady: 'Admin account created; Audiobookshelf is now reachable on your network.',
+    },
+    'pt-BR': {
+      description: 'Ouça audiolivros e podcasts e sincronize o progresso da reprodução entre dispositivos.',
+      note: 'A reprodução direta usa pouca CPU. A análise da biblioteca e a conversão de áudio podem usar mais.',
+      noticeSetup: 'Configuração inicial pendente — a porta 13378 fica fechada até você criar o login de administrador no Homedroid.',
+      noticeReady: 'Conta de administrador criada; o Audiobookshelf já está acessível na sua rede.',
+    },
+    ar: {
+      description: 'استمع إلى الكتب الصوتية والبودكاست وزامن تقدّم الاستماع عبر أجهزتك.',
+      note: 'يستخدم التشغيل المباشر قدرًا قليلًا من المعالج. قد يستهلك الفحص وتحويل الصوت المزيد.',
+      noticeSetup: 'الإعداد الأولي مطلوب — يبقى المنفذ 13378 مغلقًا حتى تُعدّ تسجيل دخول المسؤول في Homedroid.',
+      noticeReady: 'تم إنشاء حساب المسؤول؛ أصبح Audiobookshelf متاحًا الآن على شبكتك.',
+    },
+  },
   filex: {
     en: {description: 'Share files with links and file requests, manage accounts with per-folder access, and use WebDAV.', note: 'Indexing and thumbnail generation increase CPU use after large uploads.'},
     'pt-BR': {description: 'Compartilhe arquivos por links e solicitações, gerencie contas com acesso por pasta e use WebDAV.', note: 'A indexação e a criação de miniaturas aumentam o uso da CPU após envios grandes.'},
@@ -2445,15 +2614,105 @@ const localizedModules = {
     'pt-BR': {description: 'Hospede um servidor de Minecraft Java Edition com Paper. Escolha a versão do Paper, aceite o EULA do Minecraft no cartão do módulo, ligue-o e conecte-se a este telefone na porta TCP 25565 com um cliente Java Edition compatível.', note: 'A geração do mundo aumenta o uso da CPU. Por padrão, o heap do Java é de 1 GB; mude nas configurações do servidor.'},
     ar: {description: 'استضف خادم Minecraft Java Edition باستخدام Paper. اختر إصدار Paper، واقبل اتفاقية ترخيص Minecraft من بطاقة الوحدة، شغّله، واتصل بهذا الهاتف عبر منفذ TCP 25565 باستخدام عميل Java Edition متوافق.', note: 'يزداد استخدام المعالج عند إنشاء العوالم. ذاكرة كومة Java هي 1 GB افتراضيًا؛ ويمكن تغييرها من إعدادات الخادم.'},
   },
+  n8n: {
+    en: {description: 'Visual workflow automation platform. Connect apps, webhooks, APIs and schedules with a drag-and-drop editor. Open with the initial login under Connection details and change that password after first sign-in.', note: 'About 400 MB idle; rises while running workflows and code nodes.'},
+    'pt-BR': {description: 'Plataforma visual de automação de fluxos. Conecte apps, webhooks, APIs e agendamentos em um editor visual. Entre com o login inicial em Dados de conexão e troque a senha após o primeiro acesso.', note: 'Cerca de 400 MB ocioso; sobe ao executar fluxos e nós de código.'},
+    ar: {description: 'منصة بصرية لأتمتة سير العمل. اربط التطبيقات والـ webhooks وواجهات API والجداول الزمنية عبر محرر السحب والإفلات. سجّل الدخول أول مرة بالبيانات الظاهرة في بيانات الاتصال وغيّر كلمة المرور بعدها.', note: 'نحو 400 MB في وضع الخمول؛ ويرتفع أثناء تشغيل التدفقات وعُقد البرمجة.'},
+  },
+  romm: {
+    en: {description: 'Self-hosted ROM library for retro games. Scrape box art and metadata, browse your collection by platform, and play in the browser. MariaDB runs alongside it, and the first visit creates your administrator account.', note: 'MariaDB and the Python processes stay resident; scraping a new library keeps a core busy for a while.'},
+    'pt-BR': {description: 'Biblioteca de ROMs para jogos retrô hospedada no seu celular. Busque capas e metadados, navegue pela coleção por plataforma e jogue no navegador. O MariaDB roda junto, e a primeira visita cria a conta de administrador.', note: 'O MariaDB e os processos Python ficam residentes; buscar metadados de uma biblioteca nova usa um núcleo por um tempo.'},
+    ar: {description: 'مكتبة ROMs لألعاب الطراز القديم مستضافة على هاتفك. اجلب أغلفة اللعب والبيانات الوصفية، وتصفّح مجموعتك حسب المنصة، والعب داخل المتصفح. يعمل MariaDB إلى جانبها، وتُنشئ الزيارة الأولى حساب المسؤول.', note: 'يبقى MariaDB وعمليات Python في الذاكرة؛ ويستهلك جلب بيانات مكتبة جديدة نواة معالجة لبعض الوقت.'},
+  },
+  fireshare: {
+    en: {description: 'Share game clips and videos as a browsable gallery. Fireshare scans a videos folder, makes thumbnails, and serves public links, tags and game pages. Sign in with the admin password under Connection details and change it after the first sign-in.', note: 'About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while.'},
+    'pt-BR': {description: 'Compartilhe clipes de jogos e vídeos em uma galeria navegável. O Fireshare analisa uma pasta de vídeos, cria miniaturas e serve links públicos, tags e páginas de jogos. Entre com a senha de administrador em Dados de conexão e troque-a após o primeiro acesso.', note: 'Cerca de 200 MB ocioso; criar miniaturas e prévias transcodificadas após um envio usa um núcleo por um tempo.'},
+    ar: {description: 'شارك مقاطع اللعب والفيديو في معرض يمكن تصفّحه. يفحص Fireshare مجلد الفيديو، وينشئ صورًا مصغّرة، ويقدّم روابط عامة ووسومًا وصفحات للألعاب. سجّل الدخول بكلمة مرور المسؤول الظاهرة في بيانات الاتصال وغيّرها بعد أول دخول.', note: 'نحو 200 MB في وضع الخمول؛ ويستهلك إنشاء الصور المصغّرة والمعاينات المحوّلة نواة معالجة لبعض الوقت.'},
+  },
+};
+const APP_LOGIN_COPY = {
+  en: {
+    button: 'Set up login',
+    title: name => `Set up ${name} login`,
+    hintPort: (name, port) => `Port ${port} stays closed until a login is set. Create the admin username and password here and Homedroid will open ${name} on your network automatically.`,
+    hintPlain: name => `Create the initial username and password for ${name}.`,
+    username: 'Username',
+    password: 'Password',
+    confirm: 'Confirm password',
+    submit: 'Create login',
+    cancel: 'Cancel',
+    errUser: 'Enter a username',
+    errPassLen: 'Use a password of at least 8 characters',
+    errMismatch: 'Passwords do not match',
+    savedReady: name => `${name} login saved — opening on your network`,
+    savedRestart: name => `${name} login saved; waiting for network restart`,
+  },
+  'pt-BR': {
+    button: 'Configurar login',
+    title: name => `Configurar login do ${name}`,
+    hintPort: (name, port) => `A porta ${port} fica fechada até você definir um login. Crie o usuário e a senha de administrador aqui e o Homedroid abrirá o ${name} na sua rede automaticamente.`,
+    hintPlain: name => `Crie o usuário e a senha iniciais para ${name}.`,
+    username: 'Usuário',
+    password: 'Senha',
+    confirm: 'Confirmar senha',
+    submit: 'Criar login',
+    cancel: 'Cancelar',
+    errUser: 'Informe um nome de usuário',
+    errPassLen: 'Use uma senha com pelo menos 8 caracteres',
+    errMismatch: 'As senhas não coincidem',
+    savedReady: name => `Login do ${name} salvo — abrindo na sua rede`,
+    savedRestart: name => `Login do ${name} salvo; aguardando reinicialização na rede`,
+  },
+  ar: {
+    button: 'إعداد تسجيل الدخول',
+    title: name => `إعداد تسجيل دخول ${name}`,
+    hintPort: (name, port) => `يبقى المنفذ ${port} مغلقًا حتى يتم تعيين تسجيل الدخول. أنشئ اسم المستخدم وكلمة المرور للمسؤول هنا وسيفتح Homedroid تطبيق ${name} على شبكتك تلقائيًا.`,
+    hintPlain: name => `أنشئ اسم المستخدم وكلمة المرور الأوليين لـ ${name}.`,
+    username: 'اسم المستخدم',
+    password: 'كلمة المرور',
+    confirm: 'تأكيد كلمة المرور',
+    submit: 'إنشاء تسجيل الدخول',
+    cancel: 'إلغاء',
+    errUser: 'أدخل اسم مستخدم',
+    errPassLen: 'استخدم كلمة مرور من 8 أحرف على الأقل',
+    errMismatch: 'كلمتا المرور غير متطابقتين',
+    savedReady: name => `تم حفظ تسجيل دخول ${name} — جاري الفتح على شبكتك`,
+    savedRestart: name => `تم حفظ تسجيل دخول ${name}؛ بانتظار إعادة التشغيل على الشبكة`,
+  },
 };
 const moduleConnectionCopy = {
   en: {mosquitto: 'MQTT broker for Home Assistant, Zigbee2MQTT and other smart home devices.', mosquittoNote: 'Memory use grows with connected devices and queued messages.', connection: 'Connection details', host: 'Host', port: 'Port', user: 'Username', password: 'Default password', failed: 'Connection details are unavailable', close: 'Close'},
   'pt-BR': {mosquitto: 'Broker MQTT para Home Assistant, Zigbee2MQTT e outros dispositivos de automação residencial.', mosquittoNote: 'O uso de memória aumenta com a quantidade de dispositivos conectados e mensagens na fila.', connection: 'Dados de conexão', host: 'Servidor', port: 'Porta', user: 'Usuário', password: 'Senha padrão', failed: 'Os dados de conexão não estão disponíveis', close: 'Fechar'},
   ar: {mosquitto: 'وسيط MQTT لأنظمة Home Assistant وZigbee2MQTT وأجهزة المنزل الذكي الأخرى.', mosquittoNote: 'يزداد استخدام الذاكرة مع عدد الأجهزة المتصلة والرسائل في قائمة الانتظار.', connection: 'بيانات الاتصال', host: 'الخادم', port: 'المنفذ', user: 'اسم المستخدم', password: 'كلمة المرور الافتراضية', failed: 'بيانات الاتصال غير متاحة', close: 'إغلاق'},
 };
+// Apps whose first-run wizard makes the first visitor the administrator (setupNotice in apps.json).
+const setupNoticeCopy = {
+  en: {text: 'Finish setup now: the first person to open %1 becomes its administrator. Open it and create your account before anyone else on your network does.', dismiss: 'Got it'},
+  'pt-BR': {text: 'Conclua a configuração agora: a primeira pessoa que abrir o %1 se torna o administrador. Abra-o e crie sua conta antes que outra pessoa da sua rede o faça.', dismiss: 'Entendi'},
+  ar: {text: 'أكمل الإعداد الآن: أول شخص يفتح %1 يصبح المسؤول عنه. افتحه وأنشئ حسابك قبل أن يفعل ذلك أي شخص آخر على شبكتك.', dismiss: 'فهمت'},
+};
+function setupNoticeHtml(x, locale) {
+  if (!x.setupNotice) return '';
+  const c = setupNoticeCopy[locale] || setupNoticeCopy.en, l = setupNoticeCopy[locale] ? locale : 'en';
+  return `<div class="notice wrap" role="status" lang="${l}"${l === 'ar' ? ' dir="rtl"' : ''}>${icon('alert')}<span>${esc(c.text.replace('%1', x.name))}</span><button class="btn sm" data-act="dismissSetupNotice" data-id="${esc(x.id)}">${esc(c.dismiss)}</button></div>`;
+}
 function moduleConnectionLocale() {
   const language = typeof navigator !== 'undefined' ? navigator.language : '';
   return /^pt(?:-|$)/i.test(language) ? 'pt-BR' : /^ar(?:-|$)/i.test(language) ? 'ar' : 'en';
+}
+function appLoginText() {
+  const locale = moduleConnectionLocale();
+  return {locale: APP_LOGIN_COPY[locale] ? locale : 'en', copy: APP_LOGIN_COPY[locale] || APP_LOGIN_COPY.en};
+}
+function localizeModuleNotice(x, locale) {
+  if (!x.notice) return null;
+  if (x.id === 'audiobookshelf') {
+    const loc = localizedModules.audiobookshelf[locale] || localizedModules.audiobookshelf.en;
+    const noticeLocale = localizedModules.audiobookshelf[locale] ? locale : 'en';
+    if (x.notice.includes('First-run setup')) return {text: loc.noticeSetup, locale: noticeLocale};
+    if (x.notice.includes('Admin account created')) return {text: loc.noticeReady, locale: noticeLocale};
+  }
+  return {text: x.notice, locale: null};
 }
 async function showModuleConnection(id) {
   const locale = moduleConnectionLocale(), copy = moduleConnectionCopy[locale], host = hostFor();
@@ -2480,6 +2739,7 @@ const minecraftServerCopy = {
     eulaTick: 'Tick the box to accept the Minecraft EULA first', eulaConfirm: 'Accept EULA',
     eulaDone: 'EULA accepted: the server starts on its own',
     settingsTitle: 'Minecraft server settings', joinTitle: 'How to join',
+    perfSection: 'Performance & Optimization', advancedTitle: 'Advanced', advancedHint: 'Optimization, texture pack and .jar plugins',
     joinHint: 'In Minecraft: Java Edition open Multiplayer, then Add server. Everyone plays over your network or Tailscale.',
     host: 'Host', port: 'Port', edition: 'Java Edition',
     versionLabel: 'Paper version', installedTag: 'installed', switchBtn: 'Switch version',
@@ -2496,6 +2756,47 @@ const minecraftServerCopy = {
     players: 'Maximum players', onlineMode: 'Online mode',
     onlineHint: 'Only players signed in with a genuine Microsoft account can join. Turn it off only on a network you trust.',
     name: 'Server name', nameHint: 'Shown in the multiplayer list. 59 characters at most.',
+    profileLabel: 'Performance preset',
+    profileLowRam: 'Low-RAM', profileBalanced: 'Balanced', profileCustom: 'Custom',
+    profileLowRamHint: 'Sets short view distances, no Nether and the Java flags tuned for a 3-4 GB phone like the Galaxy A12.',
+    profileBalancedHint: 'Keeps the full Nether and normal distances. The default for most phones.',
+    profileCustomHint: 'Your own mix of settings. Pick a preset to start from it again.',
+    loadTitle: 'Estimated load on this phone', loadRam: 'RAM', loadCpu: 'CPU',
+    cpuLow: 'Low', cpuMedium: 'Medium', cpuHigh: 'High',
+    tipMemory: 'Lower the memory to 1280 MB or less: the Java heap is the largest cost on a phone.',
+    tipNether: 'Turn off the Nether: it keeps a second world loaded inside the same heap.',
+    tipViewDistance: 'Lower the view distance to 5 or less: every extra chunk costs memory and CPU.',
+    viewDistanceLabel: 'View distance', viewDistanceHint: 'How far players can see. Each extra chunk costs more memory and CPU.',
+    viewDistanceValue: '%1 of 10 chunks',
+    simDistanceLabel: 'Simulation distance', simDistanceHint: 'How far mobs, crops and redstone keep running. Lower is cheaper for the CPU.',
+    simDistanceValue: '%1 of 8 chunks',
+    netherLabel: 'Allow the Nether', netherHint: 'Off keeps a second world and its chunks out of memory.',
+    compressionLabel: 'Network compression', compressionHint: 'Packets under this size are sent uncompressed. Off trades CPU for bandwidth.',
+    compressionOff: 'Off',
+    gcLabel: 'Low-RAM garbage collector', gcHint: 'Adds short G1GC pauses tuned for a small heap. Leave it off when the server already runs smoothly.',
+    entityLabel: 'Entity density', entityHint: 'How many mobs exist and how far they stay active. Lower keeps busy farms off the CPU.',
+    entityMinimal: 'Minimal', entityReduced: 'Reduced', entityDefault: 'Default',
+    packSection: 'Texture / Resource Pack (.zip link)',
+    packActive: 'Active pack', packNone: 'No texture pack yet. Paste a .zip link below to offer one to players.',
+    packRemove: 'Remove texture pack', packRemoved: 'Texture pack removed',
+    packRemoveFailed: "Couldn't remove the texture pack",
+    packUrlLabel: 'Pack link', packUrlHint: 'A direct http:// or https:// link to the pack .zip. Leave it empty to send none.',
+    packSha1Label: 'SHA-1 checksum', packSha1Hint: '40 hex characters so clients can verify the download. Optional.',
+    packRequireLabel: 'Require the pack', packRequireHint: 'Players who decline the pack are disconnected.',
+    packPromptLabel: 'Prompt text', packPromptHint: 'What players read when the pack is offered. 120 characters at most.',
+    pluginsSection: 'Plugins (.jar) & Datapacks',
+    pluginsNote: 'Paper runs Bukkit, Spigot and Paper .jar plugins plus world datapacks. Forge and Fabric mods need a modded client and are not supported.',
+    pluginsEmpty: 'No plugins yet. Put .jar files in the plugins folder with the file manager.',
+    pluginEnable: 'Enable', pluginDisable: 'Disable',
+    pluginsRestartNote: 'Changes apply the next time the server starts.',
+    pluginToggleFailed: "Couldn't change the plugin state",
+    pluginAdd: 'Add plugin (.jar)', pluginAddHint: 'A .jar up to 64 MB; it loads on the next server start.',
+    pluginUploading: 'Uploading %1…', pluginUploaded: 'Plugin added',
+    pluginUploadFailed: "Couldn't add the plugin", pluginJarOnly: 'Choose a .jar file',
+    pluginRemove: 'Remove', pluginRemoveTitle: 'Remove plugin?',
+    pluginRemoveText: '%1 is deleted from the plugins folder. Players keep their world and settings.',
+    pluginRemoved: 'Plugin removed', pluginRemoveFailed: "Couldn't remove the plugin",
+    pluginsUnavailable: 'Plugins are not available right now. Reopen these settings to try again.',
     save: 'Save', cancel: 'Cancel', saved: 'Server settings saved', unchanged: 'Nothing changed',
     failed: "Couldn't read the server settings",
     restartTitle: 'Restart the server now?',
@@ -2510,6 +2811,7 @@ const minecraftServerCopy = {
     eulaTick: 'Marque a caixa para aceitar o EULA do Minecraft', eulaConfirm: 'Aceitar EULA',
     eulaDone: 'EULA aceito: o servidor inicia sozinho',
     settingsTitle: 'Configurações do servidor de Minecraft', joinTitle: 'Como entrar',
+    perfSection: 'Desempenho e otimização', advancedTitle: 'Avançado', advancedHint: 'Otimização, pacote de textura e plugins .jar',
     joinHint: 'No Minecraft: Java Edition abra Multijogador e depois Adicionar servidor. Todos jogam pela sua rede ou pelo Tailscale.',
     host: 'Servidor', port: 'Porta', edition: 'Java Edition',
     versionLabel: 'Versão do Paper', installedTag: 'instalado', switchBtn: 'Trocar versão',
@@ -2526,6 +2828,47 @@ const minecraftServerCopy = {
     players: 'Máximo de jogadores', onlineMode: 'Modo online',
     onlineHint: 'Só entram jogadores conectados com uma conta Microsoft original. Desligue apenas em uma rede de confiança.',
     name: 'Nome do servidor', nameHint: 'Aparece na lista de multijogador. No máximo 59 caracteres.',
+    profileLabel: 'Perfil de desempenho',
+    profileLowRam: 'Pouca RAM', profileBalanced: 'Equilibrado', profileCustom: 'Personalizado',
+    profileLowRamHint: 'Define distâncias curtas de visão, sem Nether e com as flags Java ajustadas para um celular de 3-4 GB como o Galaxy A12.',
+    profileBalancedHint: 'Mantém o Nether completo e as distâncias normais. O padrão para a maioria dos telefones.',
+    profileCustomHint: 'Sua própria combinação de ajustes. Escolha um perfil para voltar a partir dele.',
+    loadTitle: 'Carga estimada neste telefone', loadRam: 'Memória', loadCpu: 'Processador',
+    cpuLow: 'Baixa', cpuMedium: 'Média', cpuHigh: 'Alta',
+    tipMemory: 'Reduza a memória para 1280 MB ou menos: o heap do Java é o maior custo em um telefone.',
+    tipNether: 'Desligue o Nether: ele mantém um segundo mundo carregado dentro do mesmo heap.',
+    tipViewDistance: 'Reduza a distância de visão para 5 ou menos: cada chunk extra custa memória e CPU.',
+    viewDistanceLabel: 'Distância de visão', viewDistanceHint: 'Até onde os jogadores enxergam. Cada chunk extra custa mais memória e CPU.',
+    viewDistanceValue: '%1 de 10 chunks',
+    simDistanceLabel: 'Distância de simulação', simDistanceHint: 'Até onde monstros, plantações e redstone continuam funcionando. Menor poupa a CPU.',
+    simDistanceValue: '%1 de 8 chunks',
+    netherLabel: 'Permitir o Nether', netherHint: 'Desligado mantém um segundo mundo e seus chunks fora da memória.',
+    compressionLabel: 'Compactação de rede', compressionHint: 'Pacotes abaixo deste tamanho vão sem compactação. Desligada troca CPU por banda.',
+    compressionOff: 'Desligada',
+    gcLabel: 'Coletor de lixo para pouca RAM', gcHint: 'Adiciona pausas curtas do G1GC para heaps pequenos. Deixe desligado se o servidor já roda bem.',
+    entityLabel: 'Densidade de entidades', entityHint: 'Quantos monstros existem e até onde ficam ativos. Menor evita que fazendas sobrecarreguem a CPU.',
+    entityMinimal: 'Mínima', entityReduced: 'Reduzida', entityDefault: 'Padrão',
+    packSection: 'Pacote de textura / recursos (link .zip)',
+    packActive: 'Pacote ativo', packNone: 'Nenhum pacote de textura ainda. Cole um link .zip abaixo para oferecer um aos jogadores.',
+    packRemove: 'Remover pacote de textura', packRemoved: 'Pacote de textura removido',
+    packRemoveFailed: 'Não foi possível remover o pacote de textura',
+    packUrlLabel: 'Link do pacote', packUrlHint: 'Um link http:// ou https:// direto para o .zip do pacote. Deixe vazio para não enviar nenhum.',
+    packSha1Label: 'Soma SHA-1', packSha1Hint: '40 caracteres hexadecimais para o cliente conferir o download. Opcional.',
+    packRequireLabel: 'Exigir o pacote', packRequireHint: 'Quem recusar o pacote é desconectado.',
+    packPromptLabel: 'Texto do aviso', packPromptHint: 'O que o jogador lê quando o pacote é oferecido. No máximo 120 caracteres.',
+    pluginsSection: 'Plugins (.jar) e datapacks',
+    pluginsNote: 'O Paper roda plugins .jar de Bukkit, Spigot e Paper, além de datapacks de mundo. Mods de Forge e Fabric exigem um cliente modificado e não são suportados.',
+    pluginsEmpty: 'Nenhum plugin ainda. Coloque arquivos .jar na pasta de plugins pelo gerenciador de arquivos.',
+    pluginEnable: 'Ativar', pluginDisable: 'Desativar',
+    pluginsRestartNote: 'As mudanças valem na próxima vez que o servidor iniciar.',
+    pluginToggleFailed: 'Não foi possível mudar o estado do plugin',
+    pluginAdd: 'Adicionar plugin (.jar)', pluginAddHint: 'Um .jar de até 64 MB; ele carrega no próximo início do servidor.',
+    pluginUploading: 'Enviando %1…', pluginUploaded: 'Plugin adicionado',
+    pluginUploadFailed: 'Não foi possível adicionar o plugin', pluginJarOnly: 'Escolha um arquivo .jar',
+    pluginRemove: 'Remover', pluginRemoveTitle: 'Remover plugin?',
+    pluginRemoveText: '%1 é apagado da pasta de plugins. Os jogadores mantêm o mundo e as configurações.',
+    pluginRemoved: 'Plugin removido', pluginRemoveFailed: 'Não foi possível remover o plugin',
+    pluginsUnavailable: 'Os plugins não estão disponíveis agora. Abra as configurações de novo para tentar.',
     save: 'Salvar', cancel: 'Cancelar', saved: 'Configurações do servidor salvas', unchanged: 'Nada mudou',
     failed: 'Não foi possível ler as configurações do servidor',
     restartTitle: 'Reiniciar o servidor agora?',
@@ -2540,6 +2883,7 @@ const minecraftServerCopy = {
     eulaTick: 'حدّد المربع لقبول اتفاقية ترخيص Minecraft أولًا', eulaConfirm: 'قبول EULA',
     eulaDone: 'تم قبول الاتفاقية: سيبدأ الخادم تلقائيًا',
     settingsTitle: 'إعدادات خادم Minecraft', joinTitle: 'كيفية الانضمام',
+    perfSection: 'الأداء والتحسين', advancedTitle: 'إعدادات متقدمة', advancedHint: 'التحسين وحزمة الموارد وإضافات .jar',
     joinHint: 'في Minecraft: Java Edition افتح Multiplayer ثم Add server. يلعب الجميع عبر شبكتك المحلية أو Tailscale.',
     host: 'الخادم', port: 'المنفذ', edition: 'Java Edition',
     versionLabel: 'إصدار Paper', installedTag: 'مثبّت', switchBtn: 'تبديل الإصدار',
@@ -2556,6 +2900,47 @@ const minecraftServerCopy = {
     players: 'الحد الأقصى للاعبين', onlineMode: 'الوضع المتصل',
     onlineHint: 'يُسمح فقط للاعبين المسجلين بحساب Microsoft أصلي بالانضمام. عطّله فقط على شبكة تثق بها.',
     name: 'اسم الخادم', nameHint: 'يظهر في قائمة اللعب الجماعي. 59 حرفًا كحد أقصى.',
+    profileLabel: 'ملف الأداء',
+    profileLowRam: 'ذاكرة منخفضة', profileBalanced: 'متوازن', profileCustom: 'مخصص',
+    profileLowRamHint: 'يضبط مسافات عرض قصيرة، ويلغي عالم Nether ويستخدم إعدادات Java المناسبة لهاتف بذاكرة 3-4 GB مثل Galaxy A12.',
+    profileBalancedHint: 'يحتفظ بعالم Nether كامل والمسافات العادية. الخيار الافتراضي لمعظم الهواتف.',
+    profileCustomHint: 'مزيجك الخاص من الإعدادات. اختر ملفًا جاهزًا للبدء منه من جديد.',
+    loadTitle: 'الحمل المتوقع على هذا الهاتف', loadRam: 'الذاكرة', loadCpu: 'المعالج',
+    cpuLow: 'منخفض', cpuMedium: 'متوسط', cpuHigh: 'مرتفع',
+    tipMemory: 'أنزل الذاكرة إلى 1280 MB أو أقل: كومة Java هي أكبر تكلفة على الهاتف.',
+    tipNether: 'أوقف عالم Nether: فهو يُبقي عالمًا ثانيًا محمّلًا داخل الكومة نفسها.',
+    tipViewDistance: 'أنزل مسافة العرض إلى 5 أو أقل: كل مقطع إضافي يستهلك من الذاكرة والمعالج.',
+    viewDistanceLabel: 'مسافة العرض', viewDistanceHint: 'إلى أي مدى يرى اللاعبون. كل مقطع إضافي يستهلك ذاكرة ومعالجًا أكثر.',
+    viewDistanceValue: '%1 من 10 مقاطع',
+    simDistanceLabel: 'مسافة المحاكاة', simDistanceHint: 'إلى أي مدى تستمر الكائنات والمزروعات والريدستون بالعمل. الأقل أوفر للمعالج.',
+    simDistanceValue: '%1 من 8 مقاطع',
+    netherLabel: 'السماح بعالم Nether', netherHint: 'الإيقاف يُبقي عالمًا ثانيًا ومقاطعه خارج الذاكرة.',
+    compressionLabel: 'ضغط الشبكة', compressionHint: 'الحزم الأصغر من هذا الحجم تُرسل دون ضغط. الإيقاف يقايض المعالج بعرض النطاق.',
+    compressionOff: 'متوقف',
+    gcLabel: 'جامع القمامة للذاكرة المنخفضة', gcHint: 'يضيف وقفات G1GC قصيرة تناسب الكومة الصغيرة. اتركه متوقفًا إن كان الخادم يعمل بسلاسة.',
+    entityLabel: 'كثافة الكيانات', entityHint: 'عدد الكائنات ومدى بقائها نشطة. الأقل يمنع المزارع المزدحمة من إثقال المعالج.',
+    entityMinimal: 'أدنى', entityReduced: 'مخفضة', entityDefault: 'افتراضي',
+    packSection: 'حزمة الملمس / الموارد (رابط .zip)',
+    packActive: 'الحزمة النشطة', packNone: 'لا توجد حزمة ملمس بعد. الصق رابط .zip أدناه لعرض حزمة على اللاعبين.',
+    packRemove: 'إزالة حزمة الملمس', packRemoved: 'تمت إزالة حزمة الملمس',
+    packRemoveFailed: 'تعذّرت إزالة حزمة الملمس',
+    packUrlLabel: 'رابط الحزمة', packUrlHint: 'رابط http:// أو https:// مباشر إلى ملف .zip الخاص بالحزمة. اتركه فارغًا لعدم إرسال أي حزمة.',
+    packSha1Label: 'بصمة SHA-1', packSha1Hint: '40 حرفًا سداسيًا عشريًا ليتحقق العميل من التنزيل. اختياري.',
+    packRequireLabel: 'اشتراط الحزمة', packRequireHint: 'من يرفض الحزمة يُفصل من الخادم.',
+    packPromptLabel: 'نص التذكير', packPromptHint: 'ما يقرأه اللاعب عند عرض الحزمة. 120 حرفًا كحد أقصى.',
+    pluginsSection: 'الإضافات (.jar) وحزم البيانات',
+    pluginsNote: 'يشغّل Paper إضافات .jar من Bukkit وSpigot وPaper مع حزم بيانات العوالم. أما تعديلات Forge وFabric فتحتاج عميلًا معدّلًا وغير مدعومة.',
+    pluginsEmpty: 'لا توجد إضافات بعد. ضع ملفات .jar في مجلد الإضافات عبر مدير الملفات.',
+    pluginEnable: 'تفعيل', pluginDisable: 'تعطيل',
+    pluginsRestartNote: 'تسري التغييرات في المرة القادمة التي يبدأ فيها الخادم.',
+    pluginToggleFailed: 'تعذّر تغيير حالة الإضافة',
+    pluginAdd: 'إضافة إضافة (.jar)', pluginAddHint: '.jar بحجم 64 MB كحد أقصى؛ يُحمّل عند بدء الخادم التالي.',
+    pluginUploading: 'جاري إرسال %1…', pluginUploaded: 'تمت إضافة الإضافة',
+    pluginUploadFailed: 'تعذّرت إضافة الإضافة', pluginJarOnly: 'اختر ملف .jar',
+    pluginRemove: 'إزالة', pluginRemoveTitle: 'إزالة الإضافة؟',
+    pluginRemoveText: 'يُحذف %1 من مجلد الإضافات. يحتفظ اللاعبون بالعالم والإعدادات.',
+    pluginRemoved: 'تمت إزالة الإضافة', pluginRemoveFailed: 'تعذّرت إزالة الإضافة',
+    pluginsUnavailable: 'الإضافات غير متاحة الآن. أعد فتح الإعدادات للمحاولة مرة أخرى.',
     save: 'حفظ', cancel: 'إلغاء', saved: 'تم حفظ إعدادات الخادم', unchanged: 'لم يتغير شيء',
     failed: 'تعذرت قراءة إعدادات الخادم',
     restartTitle: 'هل تريد إعادة تشغيل الخادم الآن؟',
@@ -2563,6 +2948,30 @@ const minecraftServerCopy = {
     restartNow: 'إعادة التشغيل الآن', restarting: 'جاري إعادة تشغيل خادم Minecraft',
   },
 };
+// The optimization values each preset writes (MinecraftCore.presetValues). Presets never touch
+// memory, players, the online mode, the name or the resource pack.
+const MINECRAFT_PRESETS = {
+  'low-ram': {viewDistance: 4, simulationDistance: 3, allowNether: false, networkCompressionThreshold: 512, gcProfile: 'low-ram-g1gc', entityDensity: 'reduced'},
+  balanced: {viewDistance: 6, simulationDistance: 4, allowNether: true, networkCompressionThreshold: 256, gcProfile: 'default', entityDensity: 'default'},
+};
+/** Mirrors MinecraftCore.estimateLoad: the same numbers drive the live meter before saving. */
+function minecraftLoadEstimate(server, lowRamPhone) {
+  const s = server || {}, memoryMb = Number(s.memoryMb) || 1024;
+  const viewDistance = Number(s.viewDistance) || 6, simulationDistance = Number(s.simulationDistance) || 4;
+  const players = Number(s.players) || 0, entityDensity = s.entityDensity || 'default';
+  const score = (viewDistance <= 3 ? 0 : viewDistance <= 5 ? 1 : viewDistance <= 7 ? 2 : 3)
+    + (simulationDistance <= 3 ? 0 : simulationDistance <= 5 ? 1 : 2)
+    + (entityDensity === 'minimal' ? 0 : entityDensity === 'reduced' ? 1 : 2)
+    + (s.allowNether ? 1 : 0) + (players <= 5 ? 0 : players <= 12 ? 1 : 2)
+    + (Number(s.networkCompressionThreshold) === -1 ? 1 : 0);
+  const tips = [];
+  if (lowRamPhone) {
+    if (memoryMb > 1280) tips.push('memory');
+    if (s.allowNether) tips.push('nether');
+    if (viewDistance > 5) tips.push('viewDistance');
+  }
+  return {estimatedMb: memoryMb + 256, cpuTier: score >= 7 ? 'high' : score >= 4 ? 'medium' : 'low', tips};
+}
 function minecraftBaseVersion(stamp) {
   return stamp ? String(stamp).split('-')[0] : '';
 }
@@ -2584,7 +2993,25 @@ function minecraftJoinMarkup(server, copy, locale) {
     <span class="chip">${icon('port')}${esc(copy.port)} 25565</span>
     <span class="chip">${icon('sparkle')}${esc(ver)}</span></div>`;
 }
-/** The settings form; hosts both settings fields and the live Paper version switcher. */
+/** One labelled block of the Advanced dropdown: the knobs a first run does not need. */
+function minecraftSection(id, title, inner) {
+  return `<section class="mc-section" data-mc-section="${id}" aria-label="${esc(title)}">
+        <h4 class="mc-section-title">${esc(title)}</h4>
+        ${inner}
+      </section>`;
+}
+/** The file an active pack link points at, or its host: mirrors MinecraftCore.resourcePackName. */
+function minecraftPackName(url) {
+  const raw = String(url ?? '').trim();
+  if (!raw) return '';
+  const path = raw.split('#')[0].split('?')[0].replace(/^https:\/\//i, '').replace(/^http:\/\//i, '');
+  const parts = path.split('/').filter(Boolean);
+  if (!parts.length) return '';
+  return parts.length > 1 ? parts[parts.length - 1] : parts[0];
+}
+/** The settings form: how to join, the Paper release, the heap, the players, the online gate and the
+ * name first, then one collapsed Advanced dropdown holding the optimization, the texture pack and
+ * the plugins. Inputs inside a closed details are still part of the form, so saves are unchanged. */
 function minecraftSettingsMarkup(server, copy, locale) {
   const min = server.memoryMin ?? 512, max = server.memoryMax ?? 2048, steps = [];
   for (let mb = min; mb <= max; mb += 256) steps.push(mb);
@@ -2595,12 +3022,79 @@ function minecraftSettingsMarkup(server, copy, locale) {
   const initialVerOpt = currentMc
     ? `<option value="${esc(currentMc)}" selected>Paper ${esc(currentMc)} (${esc(copy.installedTag)})</option>`
     : `<option value="" selected>${esc(copy.versionLoading)}</option>`;
-  return `<div lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
-    <div class="dlg-head"><h3 id="modalTitle">${esc(copy.settingsTitle)}</h3></div>
-    <div class="dlg-body">
-      <div class="field" style="gap:6px"><span>${esc(copy.joinTitle)}</span>${minecraftJoinMarkup(server, copy, locale)}
-        <span class="hint">${esc(copy.joinHint)}</span></div>
-      <div class="field" data-mc-version-box><span>${esc(copy.versionLabel)}</span>
+  const profile = server.performanceProfile || 'balanced';
+  const profileHintKey = profile === 'low-ram' ? 'profileLowRamHint' : profile === 'custom' ? 'profileCustomHint' : 'profileBalancedHint';
+  const presets = [['low-ram', copy.profileLowRam], ['balanced', copy.profileBalanced], ['custom', copy.profileCustom]]
+    .map(([value, label]) => `<button type="button" data-mc-preset="${value}" aria-pressed="${value === profile}">${esc(label)}</button>`).join('');
+  const viewDistance = server.viewDistance ?? 6, simulationDistance = server.simulationDistance ?? 4;
+  const compression = Number.isInteger(server.networkCompressionThreshold) ? server.networkCompressionThreshold : 256;
+  const compressionValues = [-1, 64, 128, 256, 512, 1024];
+  if (!compressionValues.includes(compression)) compressionValues.push(compression);
+  const compressionOpts = compressionValues
+    .map(v => `<option value="${v}"${v === compression ? ' selected' : ''}>${v === -1 ? esc(copy.compressionOff) : `${v} B`}</option>`).join('');
+  const entityOpts = [['minimal', copy.entityMinimal], ['reduced', copy.entityReduced], ['default', copy.entityDefault]]
+    .map(([value, label]) => `<option value="${value}"${value === (server.entityDensity || 'default') ? ' selected' : ''}>${esc(label)}</option>`).join('');
+  const plugins = Array.isArray(server.plugins) ? server.plugins : [];
+  const switchRow = (label, checked, attr) => `<div class="row" style="justify-content:space-between;gap:12px">
+          <span style="font-size:calc(12.5px * var(--fs));font-weight:550;color:var(--text-2)">${esc(label)}</span>
+          <button type="button" class="switch" role="switch" aria-checked="${!!checked}" aria-label="${esc(label)}" ${attr}></button></div>`;
+  const packName = minecraftPackName(server.resourcePack);
+  const packBadge = packName
+    ? `<span class="chip" data-mc-pack-chip>${icon('check')}<span class="ellipsis" data-mc-pack-name>${esc(copy.packActive)}: ${esc(packName)}</span></span>
+          <button type="button" class="btn ghost sm danger" data-mc-pack-clear>${esc(copy.packRemove)}</button>`
+    : `<span class="hint" data-mc-pack-empty>${esc(copy.packNone)}</span>`;
+  // Section 1: the preset pills, the live load meter and every optimization knob.
+  const performanceBody = `<span class="hint" style="font-weight:550">${esc(copy.profileLabel)}</span>
+        <div class="seg" data-mc-presets role="group" aria-label="${esc(copy.profileLabel)}">${presets}</div>
+        <input type="hidden" name="performanceProfile" data-mc-profile value="${esc(profile)}">
+        <span class="hint" data-mc-profile-hint>${esc(copy[profileHintKey])}</span>
+        <div class="field" style="gap:8px"><span style="font-weight:550">${esc(copy.loadTitle)}</span>
+          <div class="row" style="gap:10px"><span class="hint" style="flex:none;width:5.5em">${esc(copy.loadRam)}</span>
+            <div class="meter ok" style="flex:1" data-mc-load-ram-meter><i data-mc-load-ram-bar style="width:0"></i></div>
+            <span class="mono" data-mc-load-ram-label></span></div>
+          <div class="row" style="gap:10px"><span class="hint" style="flex:none;width:5.5em">${esc(copy.loadCpu)}</span>
+            <div class="meter ok" style="flex:1" data-mc-load-cpu-meter><i data-mc-load-cpu-bar style="width:0"></i></div>
+            <span class="mono" data-mc-load-cpu-label></span></div>
+          <div class="chips" data-mc-load-tips></div>
+        </div>
+        <label class="field">${esc(copy.viewDistanceLabel)}
+          <span class="row"><input type="range" name="viewDistance" min="2" max="10" step="1" value="${esc(viewDistance)}" aria-label="${esc(copy.viewDistanceLabel)}">
+            <span class="mono" style="white-space:nowrap;flex:none" data-mc-view-value>${esc(copy.viewDistanceValue.replace('%1', String(viewDistance)))}</span></span>
+          <span class="hint" style="font-weight:400">${esc(copy.viewDistanceHint)}</span></label>
+        <label class="field">${esc(copy.simDistanceLabel)}
+          <span class="row"><input type="range" name="simulationDistance" min="2" max="8" step="1" value="${esc(simulationDistance)}" aria-label="${esc(copy.simDistanceLabel)}">
+            <span class="mono" style="white-space:nowrap;flex:none" data-mc-sim-value>${esc(copy.simDistanceValue.replace('%1', String(simulationDistance)))}</span></span>
+          <span class="hint" style="font-weight:400">${esc(copy.simDistanceHint)}</span></label>
+        ${switchRow(copy.netherLabel, server.allowNether ?? true, 'data-mc-nether')}
+        <span class="hint">${esc(copy.netherHint)}</span>
+        <label class="field">${esc(copy.compressionLabel)}<select name="networkCompressionThreshold">${compressionOpts}</select>
+          <span class="hint" style="font-weight:400">${esc(copy.compressionHint)}</span></label>
+        ${switchRow(copy.gcLabel, (server.gcProfile || 'default') === 'low-ram-g1gc', 'data-mc-gc')}
+        <span class="hint">${esc(copy.gcHint)}</span>
+        <label class="field">${esc(copy.entityLabel)}<select name="entityDensity">${entityOpts}</select>
+          <span class="hint" style="font-weight:400">${esc(copy.entityHint)}</span></label>`;
+  // Section 2: the active pack badge, the link fields and the one-tap removal.
+  const packBody = `<div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap" data-mc-pack-badge>${packBadge}</div>
+        <label class="field">${esc(copy.packUrlLabel)}<input name="resourcePack" maxlength="512" value="${esc(server.resourcePack || '')}" placeholder="https://" spellcheck="false" autocomplete="off">
+          <span class="hint" style="font-weight:400">${esc(copy.packUrlHint)}</span></label>
+        <label class="field">${esc(copy.packSha1Label)}<input name="resourcePackSha1" maxlength="40" value="${esc(server.resourcePackSha1 || '')}" spellcheck="false" autocomplete="off">
+          <span class="hint" style="font-weight:400">${esc(copy.packSha1Hint)}</span></label>
+        ${switchRow(copy.packRequireLabel, server.requireResourcePack, 'data-mc-pack-require')}
+        <span class="hint">${esc(copy.packRequireHint)}</span>
+        <label class="field">${esc(copy.packPromptLabel)}<input name="resourcePackPrompt" maxlength="120" value="${esc(server.resourcePackPrompt || '')}" spellcheck="false" autocomplete="off">
+          <span class="hint" style="font-weight:400">${esc(copy.packPromptHint)}</span></label>`;
+  // Section 3: the .jar upload button, the rows and the Paper-versus-Forge note.
+  const pluginsBody = `<span class="hint">${esc(copy.pluginsNote)}</span>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+          <button type="button" class="btn primary sm" data-mc-plugin-add>${icon('plus')}<span data-mc-plugin-add-label>${esc(copy.pluginAdd)}</span></button>
+          <span class="hint">${esc(copy.pluginAddHint)}</span>
+        </div>
+        <input type="file" accept=".jar,application/java-archive,application/octet-stream" data-mc-plugin-file hidden>
+        <div class="field" style="gap:6px" data-mc-plugins>${plugins.length
+          ? plugins.map(plugin => minecraftPluginRow(plugin, copy)).join('') + `<span class="hint">${esc(copy.pluginsRestartNote)}</span>`
+          : `<span class="hint">${esc(copy.pluginsEmpty)}</span>`}</div>`;
+  // The first screen: the Paper release, the heap, the player limit, the online gate and the name.
+  const simpleBody = `<div class="field" data-mc-version-box><span>${esc(copy.versionLabel)}</span>
         <div class="row" style="gap:8px;align-items:center">
           <select name="mcVersion" data-mc-version disabled style="flex:1;min-width:0">${initialVerOpt}</select>
           <button type="button" class="btn sm" data-mc-switch disabled>${esc(copy.switchBtn)}</button>
@@ -2615,22 +3109,86 @@ function minecraftSettingsMarkup(server, copy, locale) {
         <button type="button" class="switch" role="switch" aria-checked="${!!server.onlineMode}" aria-label="${esc(copy.onlineMode)}" data-mc-online></button></div>
       <span class="hint">${esc(copy.onlineHint)}</span>
       <label class="field">${esc(copy.name)}<input name="motd" maxlength="59" value="${esc(server.motd || '')}" spellcheck="false" autocomplete="off">
-        <span class="hint" style="font-weight:400">${esc(copy.nameHint)}</span></label>
+        <span class="hint" style="font-weight:400">${esc(copy.nameHint)}</span></label>`;
+  return `<div lang="${locale}" dir="${locale === 'ar' ? 'rtl' : 'ltr'}">
+    <div class="dlg-head"><h3 id="modalTitle">${esc(copy.settingsTitle)}</h3></div>
+    <div class="dlg-body">
+      <div class="field" style="gap:6px"><span>${esc(copy.joinTitle)}</span>${minecraftJoinMarkup(server, copy, locale)}
+        <span class="hint">${esc(copy.joinHint)}</span></div>
+      ${simpleBody}
+      <details class="mc-advanced" data-mc-advanced>
+        <summary>
+          <span class="mc-advanced-head">
+            <span class="mc-advanced-title">${esc(copy.advancedTitle)}</span>
+            <span class="hint">${esc(copy.advancedHint)}</span>
+          </span>
+          <span class="mc-advanced-chev" aria-hidden="true">${icon('chev-right')}</span>
+        </summary>
+        <div class="mc-advanced-body">
+          ${minecraftSection('performance', copy.perfSection, performanceBody)}
+          ${minecraftSection('pack', copy.packSection, packBody)}
+          ${minecraftSection('plugins', copy.pluginsSection, pluginsBody)}
+        </div>
+      </details>
     </div>
     <div class="dlg-foot">
       <button class="btn primary" value="ok">${esc(copy.save)}</button>
       <button class="btn" value="cancel" formnovalidate>${esc(copy.cancel)}</button>
     </div></div>`;
 }
+/** One plugin row: name, size on disk, and the enable/disable and remove actions. */
+function minecraftPluginRow(plugin, copy) {
+  const kb = Math.max(0, Math.round((Number(plugin.sizeBytes) || 0) / 1024));
+  return `<div class="row" style="justify-content:space-between;gap:10px">
+        <span class="ellipsis" style="flex:1;min-width:0">${esc(plugin.name)}</span><span class="hint">${kb} KB</span>
+        <button type="button" class="btn sm" data-plugin="${esc(plugin.name)}" data-enabled="${!!plugin.enabled}">${esc(plugin.enabled ? copy.pluginDisable : copy.pluginEnable)}</button>
+        <button type="button" class="btn ghost sm danger" data-plugin-remove="${esc(plugin.name)}" aria-label="${esc(copy.pluginRemove)}">${esc(copy.pluginRemove)}</button></div>`;
+}
+/** Draws the plugin rows and wires both actions, so an upload or a removal lands in place. */
+function minecraftRenderPlugins(server, box, copy) {
+  const plugins = Array.isArray(server.plugins) ? server.plugins : [];
+  box.innerHTML = plugins.length
+    ? plugins.map(plugin => minecraftPluginRow(plugin, copy)).join('') + `<span class="hint">${esc(copy.pluginsRestartNote)}</span>`
+    : `<span class="hint">${esc(copy.pluginsEmpty)}</span>`;
+  for (const button of box.querySelectorAll('[data-plugin]')) {
+    button.onclick = () => minecraftTogglePlugin(server, button, copy);
+  }
+  for (const button of box.querySelectorAll('[data-plugin-remove]')) {
+    button.onclick = () => minecraftRemovePlugin(server, button, copy, box);
+  }
+}
 /** Only the fields the form changed, as POST /api/modules/minecraft/server expects them. */
 function minecraftSettingsBody(server, values) {
-  const body = {}, memoryMb = Number(values.memoryMb), players = Number(values.players);
+  const body = {}, num = v => (v === undefined || v === null || v === '' ? NaN : Number(v));
+  const memoryMb = num(values.memoryMb), players = num(values.players);
   const motd = String(values.motd ?? '').trim();
   if (Number.isFinite(memoryMb) && memoryMb !== server.memoryMb) body.memoryMb = memoryMb;
   if (Number.isFinite(players) && players !== server.players) body.players = players;
   if (!!values.onlineMode !== !!server.onlineMode) body.onlineMode = !!values.onlineMode;
   if (motd !== (server.motd || '')) body.motd = motd;
+  // A profile is only ever posted as a preset: 'custom' is the result of editing the knobs by hand.
+  const profile = String(values.performanceProfile ?? '');
+  if ((profile === 'low-ram' || profile === 'balanced') && profile !== (server.performanceProfile || 'balanced')) body.performanceProfile = profile;
+  for (const key of ['viewDistance', 'simulationDistance', 'networkCompressionThreshold']) {
+    const value = num(values[key]);
+    if (Number.isFinite(value) && value !== server[key]) body[key] = value;
+  }
+  if (typeof values.allowNether === 'boolean' && values.allowNether !== !!server.allowNether) body.allowNether = values.allowNether;
+  if (values.gcProfile && values.gcProfile !== (server.gcProfile || 'default')) body.gcProfile = values.gcProfile;
+  if (values.entityDensity && values.entityDensity !== (server.entityDensity || 'default')) body.entityDensity = values.entityDensity;
+  const pack = String(values.resourcePack ?? '').trim();
+  if (pack !== (server.resourcePack || '')) body.resourcePack = pack;
+  const sha1 = String(values.resourcePackSha1 ?? '').trim().toLowerCase();
+  if (sha1 !== (server.resourcePackSha1 || '')) body.resourcePackSha1 = sha1;
+  if (typeof values.requireResourcePack === 'boolean' && values.requireResourcePack !== !!server.requireResourcePack) body.requireResourcePack = values.requireResourcePack;
+  const prompt = String(values.resourcePackPrompt ?? '').replace(/[\r\n]+/g, ' ').trim();
+  if (prompt !== (server.resourcePackPrompt || '')) body.resourcePackPrompt = prompt;
   return body;
+}
+/** Offers the restart a running server needs after a change that loads on the next start. */
+async function minecraftRestartPrompt(copy) {
+  const r = await ask({title: copy.restartTitle, text: copy.restartText, confirm: copy.restartNow, cancel: copy.cancel, locale: moduleConnectionLocale()});
+  if (r) run(api('services/minecraft/restart', {method: 'POST'}), copy.restarting);
 }
 /** Saves changed settings and prompts to restart only when a running server needs it. */
 async function minecraftSaveServer(server, values) {
@@ -2640,10 +3198,7 @@ async function minecraftSaveServer(server, values) {
   try { saved = await api('modules/minecraft/server', {method: 'POST', body}); }
   catch (e) { toast(e.message, true); return null; }
   toast(copy.saved); refresh();
-  if (saved.restart) {
-    const r = await ask({title: copy.restartTitle, text: copy.restartText, confirm: copy.restartNow, cancel: copy.cancel, locale});
-    if (r) run(api('services/minecraft/restart', {method: 'POST'}), copy.restarting);
-  }
+  if (saved.restart) await minecraftRestartPrompt(copy);
   return saved;
 }
 /** Switches Paper releases via PaperMC Fill v3, warning first if world data already exists. */
@@ -2684,6 +3239,88 @@ async function minecraftEula() {
     toast(copy.eulaDone); refresh();
   } catch (e) { toast(e.message, true); }
 }
+/** Flips one plugin on or off; a running server is offered the same restart prompt as saving settings. */
+async function minecraftTogglePlugin(server, button, copy) {
+  const name = button.getAttribute('data-plugin'), next = button.getAttribute('data-enabled') !== 'true';
+  if (!Array.isArray(server.plugins)) { toast(copy.pluginsUnavailable, true); return null; }
+  let res;
+  try { res = await api('modules/minecraft/plugin', {method: 'POST', body: {name, enabled: next}}); }
+  catch { toast(copy.pluginToggleFailed, true); return null; }
+  server.plugins = Array.isArray(res?.plugins) ? res.plugins : server.plugins.map(p => (p.name === name ? {...p, enabled: next} : p));
+  button.setAttribute('data-enabled', String(next));
+  button.textContent = next ? copy.pluginDisable : copy.pluginEnable;
+  if (res?.restart) await minecraftRestartPrompt(copy);
+  return res;
+}
+/**
+ * Uploads the picked `.jar` as raw bytes: api() would JSON-encode it and the phone refuses
+ * bodies over 1 MB on the JSON route, so this streams it with the same session and headers.
+ */
+async function minecraftUploadPlugin(server, file, copy, box) {
+  const name = String(file?.name || '').trim();
+  if (!/\.jar$/.test(name)) { toast(copy.pluginJarOnly, true); return null; }
+  let res;
+  try {
+    const response = await fetch(`${apiBase()}modules/minecraft/plugin/upload?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      body: file,
+      credentials: 'same-origin',
+      headers: {'X-Homedroid-Request': '1', 'Content-Type': 'application/octet-stream'},
+    });
+    if (response.status === 401) { showLogin(); throw new Error(copy.pluginUploadFailed); }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || response.statusText || copy.pluginUploadFailed);
+    res = data;
+  } catch (e) { toast(e.message || copy.pluginUploadFailed, true); return null; }
+  if (Array.isArray(res?.plugins)) server.plugins = res.plugins;
+  if (box) minecraftRenderPlugins(server, box, copy);
+  toast(copy.pluginUploaded);
+  if (res?.restart) await minecraftRestartPrompt(copy);
+  return res;
+}
+/** Deletes one plugin after a confirmation, then redraws the list in place. */
+async function minecraftRemovePlugin(server, button, copy, box) {
+  if (!Array.isArray(server.plugins)) { toast(copy.pluginsUnavailable, true); return null; }
+  const name = button.getAttribute('data-plugin-remove') || '';
+  const ok = await ask({
+    title: copy.pluginRemoveTitle,
+    text: copy.pluginRemoveText.replace('%1', name),
+    confirm: copy.pluginRemove,
+    danger: true,
+    cancel: copy.cancel,
+    locale: moduleConnectionLocale(),
+  });
+  if (!ok) return null;
+  let res;
+  try { res = await api('modules/minecraft/plugin/delete', {method: 'POST', body: {name}}); }
+  catch (e) { toast(e.message || copy.pluginRemoveFailed, true); return null; }
+  server.plugins = Array.isArray(res?.plugins)
+    ? res.plugins
+    : server.plugins.filter(pl => pl.name !== name.replace(/\.disabled$/, ''));
+  if (box) minecraftRenderPlugins(server, box, copy);
+  toast(copy.pluginRemoved);
+  if (res?.restart) await minecraftRestartPrompt(copy);
+  return res;
+}
+/** Clears the link, the checksum, the prompt and the requirement in one tap, then saves it. */
+async function minecraftClearPack(server, form, copy, repaint) {
+  const f = form.elements;
+  f.resourcePack.value = ''; f.resourcePackSha1.value = ''; f.resourcePackPrompt.value = '';
+  const require = $('[data-mc-pack-require]', form);
+  if (require) require.setAttribute('aria-checked', 'false');
+  // Forget the pack here too, so saving anything else afterwards does not post the clear again.
+  if (server) {
+    server.resourcePack = ''; server.resourcePackSha1 = ''; server.resourcePackPrompt = ''; server.requireResourcePack = false;
+  }
+  if (repaint) repaint();
+  let saved;
+  try {
+    saved = await api('modules/minecraft/server', {method: 'POST', body: {resourcePack: '', resourcePackSha1: '', resourcePackPrompt: '', requireResourcePack: false}});
+  } catch (e) { toast(e.message || copy.packRemoveFailed, true); return null; }
+  toast(copy.packRemoved); refresh();
+  if (saved?.restart) await minecraftRestartPrompt(copy);
+  return saved;
+}
 /** Opens server settings immediately while populating Paper releases from Fill v3 asynchronously. */
 async function minecraftSettings() {
   const locale = moduleConnectionLocale(), copy = minecraftServerCopy[locale], dlg = $('#modal'), form = $('#modalForm');
@@ -2693,7 +3330,104 @@ async function minecraftSettings() {
   form.innerHTML = minecraftSettingsMarkup(server, copy, locale);
   const f = form.elements, online = $('[data-mc-online]', form);
   const versionSel = $('[data-mc-version]', form), switchBtn = $('[data-mc-switch]', form), versionHint = $('[data-mc-version-hint]', form);
+  const nether = $('[data-mc-nether]', form), gc = $('[data-mc-gc]', form), packRequire = $('[data-mc-pack-require]', form);
+  const profile = $('[data-mc-profile]', form), profileHint = $('[data-mc-profile-hint]', form), presets = $('[data-mc-presets]', form);
+  const pluginsBox = $('[data-mc-plugins]', form), packBadge = $('[data-mc-pack-badge]', form);
+  const addBtn = $('[data-mc-plugin-add]', form), addLabel = $('[data-mc-plugin-add-label]', form), jarFile = $('[data-mc-plugin-file]', form);
+  const ramMeter = $('[data-mc-load-ram-meter]', form), ramBar = $('[data-mc-load-ram-bar]', form), ramLabel = $('[data-mc-load-ram-label]', form);
+  const cpuMeter = $('[data-mc-load-cpu-meter]', form), cpuBar = $('[data-mc-load-cpu-bar]', form), cpuLabel = $('[data-mc-load-cpu-label]', form);
+  const tipsBox = $('[data-mc-load-tips]', form);
+  const viewValue = $('[data-mc-view-value]', form), simValue = $('[data-mc-sim-value]', form);
   online.onclick = () => online.setAttribute('aria-checked', String(online.getAttribute('aria-checked') !== 'true'));
+  /** Everything the form holds right now: the meter and the save both read it from here. */
+  const current = () => ({
+    memoryMb: Number(f.memoryMb.value), players: Number(f.players.value), motd: f.motd.value,
+    onlineMode: online.getAttribute('aria-checked') === 'true',
+    performanceProfile: profile.value,
+    viewDistance: Number(f.viewDistance.value), simulationDistance: Number(f.simulationDistance.value),
+    allowNether: nether.getAttribute('aria-checked') === 'true',
+    networkCompressionThreshold: Number(f.networkCompressionThreshold.value),
+    gcProfile: gc.getAttribute('aria-checked') === 'true' ? 'low-ram-g1gc' : 'default',
+    entityDensity: f.entityDensity.value,
+    resourcePack: f.resourcePack.value, resourcePackSha1: f.resourcePackSha1.value,
+    requireResourcePack: packRequire.getAttribute('aria-checked') === 'true', resourcePackPrompt: f.resourcePackPrompt.value,
+  });
+  // A preset pill and the hidden field carry the same value; a hand-edited knob makes it custom.
+  const paintPresets = () => {
+    for (const pill of presets ? presets.querySelectorAll('[data-mc-preset]') : []) {
+      pill.setAttribute('aria-pressed', String(pill.getAttribute('data-mc-preset') === profile.value));
+    }
+  };
+  const setProfile = value => { profile.value = value; paintPresets(); };
+  // Mirrors MinecraftCore.estimateLoad, so the cost of a knob is visible before saving anything.
+  const meter = () => {
+    const values = current(), est = minecraftLoadEstimate(values, !!server.lowRamPhone);
+    const suggested = profile.value === 'low-ram' ? 'profileLowRamHint' : profile.value === 'custom' ? 'profileCustomHint' : 'profileBalancedHint';
+    const ramShare = Math.min(100, Math.round(est.estimatedMb / ((server.memoryMax || 2048) + 512) * 100));
+    ramBar.style.width = ramShare + '%';
+    if (ramMeter) ramMeter.className = 'meter ' + (ramShare >= 90 ? 'bad' : ramShare >= 60 ? 'warn' : 'ok');
+    ramLabel.textContent = `≈ ${est.estimatedMb} MB`;
+    cpuBar.style.width = `${{low: 33, medium: 66, high: 100}[est.cpuTier]}%`;
+    if (cpuMeter) cpuMeter.className = 'meter ' + (est.cpuTier === 'high' ? 'bad' : est.cpuTier === 'medium' ? 'warn' : 'ok');
+    cpuLabel.textContent = copy[{low: 'cpuLow', medium: 'cpuMedium', high: 'cpuHigh'}[est.cpuTier]];
+    tipsBox.innerHTML = est.tips.map(id => `<span class="chip">${icon('alert')}${esc(copy[`tip${id.charAt(0).toUpperCase()}${id.slice(1)}`])}</span>`).join('');
+    viewValue.textContent = copy.viewDistanceValue.replace('%1', String(values.viewDistance));
+    simValue.textContent = copy.simDistanceValue.replace('%1', String(values.simulationDistance));
+    profileHint.textContent = copy[suggested];
+  };
+  // A preset writes every knob it owns; turning a knob by hand leaves the result custom.
+  const usePreset = value => {
+    const preset = MINECRAFT_PRESETS[value];
+    setProfile(value);
+    if (preset) {
+      f.viewDistance.value = String(preset.viewDistance);
+      f.simulationDistance.value = String(preset.simulationDistance);
+      nether.setAttribute('aria-checked', String(preset.allowNether));
+      f.networkCompressionThreshold.value = String(preset.networkCompressionThreshold);
+      gc.setAttribute('aria-checked', String(preset.gcProfile === 'low-ram-g1gc'));
+      f.entityDensity.value = preset.entityDensity;
+    }
+    meter();
+  };
+  const custom = () => { setProfile('custom'); meter(); };
+  // The badge follows the link field, so removing the pack shows "no pack" at once.
+  const paintPack = () => {
+    if (!packBadge) return;
+    const name = minecraftPackName(f.resourcePack.value);
+    packBadge.innerHTML = name
+      ? `<span class="chip" data-mc-pack-chip>${icon('check')}<span class="ellipsis" data-mc-pack-name>${esc(copy.packActive)}: ${esc(name)}</span></span>
+          <button type="button" class="btn ghost sm danger" data-mc-pack-clear>${esc(copy.packRemove)}</button>`
+      : `<span class="hint" data-mc-pack-empty>${esc(copy.packNone)}</span>`;
+    const clear = $('[data-mc-pack-clear]', packBadge);
+    if (clear) clear.onclick = () => minecraftClearPack(server, form, copy, paintPack);
+  };
+  for (const pill of presets ? presets.querySelectorAll('[data-mc-preset]') : []) {
+    pill.onclick = () => usePreset(pill.getAttribute('data-mc-preset'));
+  }
+  for (const el of [f.viewDistance, f.simulationDistance, f.networkCompressionThreshold, f.entityDensity]) el.oninput = el.onchange = custom;
+  for (const el of [f.memoryMb, f.players]) el.oninput = el.onchange = meter;
+  f.resourcePack.oninput = paintPack;
+  nether.onclick = () => { nether.setAttribute('aria-checked', String(nether.getAttribute('aria-checked') !== 'true')); custom(); };
+  gc.onclick = () => { gc.setAttribute('aria-checked', String(gc.getAttribute('aria-checked') !== 'true')); custom(); };
+  packRequire.onclick = () => packRequire.setAttribute('aria-checked', String(packRequire.getAttribute('aria-checked') !== 'true'));
+  // Adding a .jar is one tap: the hidden picker feeds the streamed upload.
+  if (addBtn && jarFile) {
+    addBtn.onclick = () => jarFile.click();
+    jarFile.onchange = async () => {
+      const file = jarFile.files && jarFile.files[0];
+      if (!file) return;
+      addBtn.disabled = true;
+      if (addLabel) addLabel.textContent = copy.pluginUploading.replace('%1', file.name);
+      await minecraftUploadPlugin(server, file, copy, pluginsBox);
+      addBtn.disabled = false;
+      if (addLabel) addLabel.textContent = copy.pluginAdd;
+      jarFile.value = '';
+    };
+  }
+  if (pluginsBox) minecraftRenderPlugins(server, pluginsBox, copy);
+  paintPack();
+  paintPresets();
+  meter();
   let pendingSwitch = null;
   switchBtn.onclick = () => {
     pendingSwitch = versionSel.value;
@@ -2720,10 +3454,7 @@ async function minecraftSettings() {
       if (dlg.returnValue === 'switch' && pendingSwitch) {
         res = {action: 'switch', version: pendingSwitch};
       } else if (dlg.returnValue === 'ok') {
-        res = {action: 'save', values: {
-          memoryMb: f.memoryMb.value, players: f.players.value,
-          onlineMode: online.getAttribute('aria-checked') === 'true', motd: f.motd.value,
-        }};
+        res = {action: 'save', values: current()};
       }
       form.replaceChildren();
       resolve(res);
@@ -2735,17 +3466,21 @@ async function minecraftSettings() {
   if (outcome.action === 'switch') await minecraftSwitchVersion(server, outcome.version);
   else await minecraftSaveServer(server, outcome.values);
 }
+
 function modCard(x) {
   const busy = modules.job.running;
   const locale = moduleConnectionLocale(), copy = moduleConnectionCopy[locale], mcCopy = minecraftServerCopy[locale];
   const localized = localizedModules[x.id]?.[locale];
+  const loginCopy = APP_LOGIN_COPY[locale] || APP_LOGIN_COPY.en;
+  const notice = localizeModuleNotice(x, locale);
   const state = !x.installed ? '<span class="badge plain">Not installed</span>' : !x.enabled ? '<span class="badge">off</span>' : badge(x.state, x.restarts);
   const chips = [];
   if (x.port) chips.push(`<span class="chip">${icon('port')}Port ${x.port}</span>`);
   if (x.id === 'minecraft' && x.installed && x.server?.version) chips.push(`<span class="chip">${icon('sparkle')}Paper ${esc(x.server.version)} · Java ${esc(x.server.javaMajor ?? 25)}</span>`);
   if (x.size) chips.push(`<span class="chip">${icon('download')}${esc(x.size)}</span>`);
   if (x.storageLabel) chips.push(`<span class="chip" title="${esc(x.storageDir || 'Inside the app')}">${icon('disk')}<span class="ellipsis">${esc(x.storageLabel)}: ${esc(x.storageDir || 'inside the app')}</span></span>`);
-  const openable = x.installed && x.enabled && x.state === 'running' && x.port && x.id !== 'ssh' && x.id !== 'ai' && x.openable !== false;
+  const needsLogin = x.installed && x.enabled && x.state === 'running' && !!x.loginSetup?.pending;
+  const openable = x.installed && x.enabled && x.state === 'running' && x.port && x.id !== 'ssh' && x.id !== 'ai' && x.openable !== false && !needsLogin;
   return `<div class="card mod">
     <div class="mod-head">
       ${moduleAvatar(x.id)}
@@ -2755,7 +3490,8 @@ function modCard(x) {
     <div class="desc"${(x.id === 'mosquitto' || localized) ? ` lang="${locale}"` : ''}>${esc(x.id === 'mosquitto' ? copy.mosquitto : (localized?.description || x.description))}</div>
     ${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}
     ${modResources(x.resources, x.id === 'mosquitto' ? {text: copy.mosquittoNote, locale} : localized ? {text: localized.note, locale} : null)}
-    ${x.notice ? `<div class="notice">${icon('alert')}<span>${esc(x.notice)}</span></div>` : ''}
+    ${notice ? `<div class="notice"${notice.locale ? ` lang="${notice.locale}"` : ''}>${icon('alert')}<span>${esc(notice.text)}</span></div>` : ''}
+    ${setupNoticeHtml(x, locale)}
     ${x.kind === 'app' && x.installed && x.update?.status === 'error' ? `<div class="notice">${icon('alert')}<span>Couldn't check for updates: ${esc(x.update.error || 'check failed')}</span></div>` : ''}
     ${x.id === 'tailscale' && x.enabled ? tailscaleInfo(x.tailscale) : ''}
     <div class="mod-foot">
@@ -2765,6 +3501,7 @@ function modCard(x) {
       ${x.id === 'wol' && x.enabled ? `<a class="btn sm" href="#wol">${icon('power')}Open</a>` : ''}
       ${x.id === 'battery' ? `<a class="btn sm" lang="${locale}" href="#battery">${icon('battery')}${esc(x.enabled ? localized.open : localized.setUp)}</a>` : ''}
       ${x.id === 'solver' && x.enabled ? `<button class="btn ghost sm" data-act="logs" data-svc="solver" data-name="${esc(x.name)}">${icon('logs')}Logs</button>` : ''}
+      ${needsLogin ? `<button class="btn primary sm" lang="${locale}" data-act="setupAppLogin" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>${icon('key')}${esc(loginCopy.button)}</button>` : ''}
       ${openable ? `<a class="btn sm" href="${appUrl(x.port, x.https)}" target="_blank" rel="noopener">${icon('external')}Open</a>` : ''}
       ${x.hasConnection ? `<button class="btn sm" lang="${locale}" data-act="modConnection" data-id="${esc(x.id)}">${esc(copy.connection)}</button>` : ''}
       ${x.id === 'minecraft' && x.installed && x.server && !x.server.eula ? `<button class="btn primary sm" lang="${locale}" data-act="mcEula">${icon('shield')}${esc(mcCopy.eula)}</button>` : ''}
@@ -2860,7 +3597,7 @@ async function toggleMod(b) {
   let body = {};
   if (on && x.id === 'tailscale') {
     body = await tailscaleDialog(true);
-    if (!body) return;
+    if (!body || !await confirmPublicRoutes(body)) return;
   }
   if (on && x.id === 'tunnel') {
     const r = await ask({
@@ -2875,11 +3612,101 @@ async function toggleMod(b) {
   b.setAttribute('aria-checked', on); b.disabled = true;
   run(api(`modules/${x.id}/${on ? 'enable' : 'disable'}`, {method: 'POST', body}), `Turning ${on ? 'on' : 'off'} ${x.name}`);
 }
+function appLoginDialog(x) {
+  const {locale, copy} = appLoginText();
+  const dlg = $('#modal'), form = $('#modalForm');
+  form.onsubmit = null;
+  form.innerHTML = `<div lang="${locale}">
+    <div class="dlg-head"><h3 id="modalTitle">${esc(copy.title(x.name))}</h3></div>
+    <div class="dlg-body">
+      <div class="hint">${esc(x.loginSetup?.pending && x.port ? copy.hintPort(x.name, x.port) : copy.hintPlain(x.name))}</div>
+      <label class="field">${esc(copy.username)}<input name="username" required maxlength="64" value="root" autocomplete="username" spellcheck="false"></label>
+      <label class="field">${esc(copy.password)}<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label class="field">${esc(copy.confirm)}<input name="confirmPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn primary" value="ok">${esc(copy.submit)}</button>
+      <button class="btn" value="cancel" formnovalidate>${esc(copy.cancel)}</button>
+    </div></div>`;
+  const f = form.elements;
+  return new Promise(resolve => {
+    dlg.onclose = () => {
+      const result = dlg.returnValue !== 'ok' ? null : {
+        username: f.username.value.trim(),
+        password: f.password.value,
+        confirmPassword: f.confirmPassword.value,
+      };
+      form.replaceChildren();
+      resolve(result);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+    f.username.focus();
+  });
+}
+async function setupAppLogin(b) {
+  const targetNode = node;
+  const x = findMod(b.dataset.id);
+  if (!x) return;
+  const {copy} = appLoginText();
+  const creds = await appLoginDialog(x);
+  if (!creds) return;
+  if (!creds.username) { toast(copy.errUser, true); return; }
+  if (creds.password.length < 8) { toast(copy.errPassLen, true); return; }
+  if (creds.password !== creds.confirmPassword) { toast(copy.errMismatch, true); return; }
+  b.disabled = true;
+  try {
+    const res = await api(`modules/${x.id}/setup-login`, {method: 'POST', body: creds, at: targetNode});
+    toast(res?.ready ? copy.savedReady(x.name) : copy.savedRestart(x.name));
+    refresh();
+  } catch (e) {
+    toast(e.message, true);
+    refresh();
+  } finally {
+    b.disabled = false;
+  }
+}
 
 // ---- Tailscale -------------------------------------------------------------------------
 const TS_STATE = {Running: 'Connected', NeedsLogin: 'Needs login', NeedsMachineAuth: 'Waiting for approval', Starting: 'Connecting', NoState: 'Starting', Stopped: 'Starting'};
+// Per-app Serve/Funnel routes (issue #120): the settings section and the card's route chips.
+const tailscaleServeCopy = {
+  en: {
+    appRoutes: 'App HTTPS addresses',
+    appRoutesHint: 'Tailnet keeps an app private on your tailnet at https://<host>:<port>; Public publishes it on the internet with Funnel on port 8443 or 10000. Homedroid restores these routes after every restart and update. Public makes the app reachable by anyone on the internet. Only choose it for apps with their own login.',
+    confirmPublicTitle: 'Publish to the internet?', confirmPublicText: 'Anyone on the internet will be able to reach: %1. Only continue if each app has its own login.', confirmPublic: 'Make public', cancel: 'Cancel',
+    optOff: 'Off', optTailnet: 'Tailnet', optFunnel: 'Public (Funnel)',
+    publicChip: 'Public', tailnetChip: 'Tailnet',
+    conflict: 'Two routes share one address: %1. Give each app its own address.',
+  },
+  'pt-BR': {
+    appRoutes: 'Endereços HTTPS dos apps',
+    appRoutesHint: 'Tailnet mantém o app privado na sua tailnet em https://<host>:<porta>; Público publica o app na internet pelo Funnel, na porta 8443 ou 10000. O Homedroid restaura essas rotas após cada reinício e atualização. Público deixa o app acessível a qualquer pessoa na internet. Escolha essa opção apenas para apps com login próprio.',
+    confirmPublicTitle: 'Publicar na internet?', confirmPublicText: 'Qualquer pessoa na internet poderá acessar: %1. Continue apenas se cada app tiver login próprio.', confirmPublic: 'Tornar público', cancel: 'Cancelar',
+    optOff: 'Desligado', optTailnet: 'Tailnet', optFunnel: 'Público (Funnel)',
+    publicChip: 'Público', tailnetChip: 'Tailnet',
+    conflict: 'Duas rotas usam o mesmo endereço: %1. Dê a cada app um endereço próprio.',
+  },
+  ar: {
+    appRoutes: 'عناوين HTTPS للتطبيقات',
+    appRoutesHint: 'يُبقي Tailnet التطبيق خاصًا داخل شبكتك على https://<host>:<port>؛ و«عام» ينشر التطبيق على الإنترنت عبر Funnel على المنفذ 8443 أو 10000. يعيد Homedroid إنشاء هذه المسارات بعد كل إعادة تشغيل أو تحديث. «عام» يجعل التطبيق متاحًا لأي شخص على الإنترنت. اختره فقط للتطبيقات التي لها تسجيل دخول خاص بها.',
+    confirmPublicTitle: 'النشر على الإنترنت؟', confirmPublicText: 'سيتمكن أي شخص على الإنترنت من الوصول إلى: %1. تابع فقط إذا كان لكل تطبيق تسجيل دخول خاص به.', confirmPublic: 'جعله عامًا', cancel: 'إلغاء',
+    optOff: 'إيقاف', optTailnet: 'Tailnet', optFunnel: 'عام (Funnel)',
+    publicChip: 'عام', tailnetChip: 'Tailnet',
+    conflict: 'مساران يستخدمان العنوان نفسه: %1. امنح كل تطبيق عنوانًا خاصًا به.',
+  },
+};
+/** Asks before any app is newly published on the internet; true when nothing is, or the user agrees. */
+async function confirmPublicRoutes(body) {
+  const before = findMod('tailscale')?.tailscale?.appRoutes || {};
+  const added = Object.entries(body.appRoutes || {}).filter(([id, mode]) => mode === 'funnel' && before[id] !== 'funnel').map(([id]) => findMod(id)?.name || id);
+  if (!added.length) return true;
+  const locale = moduleConnectionLocale(), copy = tailscaleServeCopy[locale] || tailscaleServeCopy.en;
+  return !!await ask({title: copy.confirmPublicTitle, text: copy.confirmPublicText.replace('%1', added.join(', ')), confirm: copy.confirmPublic, cancel: copy.cancel, danger: true, locale});
+}
 function tailscaleInfo(t) {
   const st = t?.status || {}, parts = [];
+  const locale = moduleConnectionLocale(), copy = tailscaleServeCopy[locale] || tailscaleServeCopy.en;
   if (st.state === 'NeedsLogin') {
     parts.push(st.authUrl
       ? `<div class="notice info">${icon('key')}<span>Log in to add this phone to your tailnet.</span><a class="btn primary sm" href="${esc(st.authUrl)}" target="_blank" rel="noopener">Log in to Tailscale</a></div>`
@@ -2893,14 +3720,26 @@ function tailscaleInfo(t) {
     if (st.dnsName) chips.push(`<span class="chip mono" title="MagicDNS name">${esc(st.dnsName)}</span>`);
     chips.push(`<span class="chip">${st.peersOnline} of ${st.peers} device${st.peers === 1 ? '' : 's'} online</span>`);
     if (st.serveUrl) chips.push(`<a class="chip" href="${esc(st.serveUrl)}" target="_blank" rel="noopener">${icon('external')}${t.serve === 'funnel' ? 'Public' : 'Tailnet'} HTTPS</a>`);
+    // One chip per saved app route, linking straight at the app's own https address.
+    if (st.dnsName) (st.routes || []).forEach(r => chips.push(`<a class="chip" href="https://${esc(st.dnsName)}:${r.listen}" target="_blank" rel="noopener" title="https://${esc(st.dnsName)}:${r.listen}">${icon('external')}${esc((findMod(r.app) || {}).name || r.app)} ${esc(r.mode === 'funnel' ? copy.publicChip : copy.tailnetChip)}</a>`));
     if (t.exitNode) chips.push(`<span class="chip">Exit node</span>`);
   }
   if (st.error) parts.push(`<div class="notice">${icon('alert')}<span>${esc(st.error)}</span></div>`);
+  if ((st.serveWarnings || []).length) parts.push(`<div class="notice" lang="${locale}"${locale === 'ar' ? ' dir="rtl"' : ''}>${icon('alert')}<span>${esc(copy.conflict.replace('%1', st.serveWarnings.join('; ')))}</span></div>`);
   return `<div class="chips">${chips.join('')}</div>${parts.join('')}`;
 }
 /** The settings form; resolves the body to send, or null if cancelled. */
 function tailscaleDialog(turnOn) {
   const t = findMod('tailscale').tailscale, dlg = $('#modal'), form = $('#modalForm');
+  // Every installed app with a port of its own can get an https address (issue #120).
+  const locale = moduleConnectionLocale(), copy = tailscaleServeCopy[locale] || tailscaleServeCopy.en;
+  const routeApps = (modules?.apps || []).filter(a => a.installed && a.port);
+  const routeMode = a => (t.appRoutes || {})[a.id] || 'off';
+  const routeRow = a => {
+    const mode = routeMode(a), opt = (value, label) => `<option value="${value}"${mode === value ? ' selected' : ''}>${esc(label)}</option>`;
+    return `<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--text-sm)"><span>${esc(a.name)}</span>
+      <select name="route_${esc(a.id)}">${opt('off', copy.optOff)}${opt('tailnet', copy.optTailnet)}${opt('funnel', copy.optFunnel)}</select></label>`;
+  };
   form.innerHTML = `
     <div class="dlg-head"><h3 id="modalTitle">${turnOn ? 'Turn on Tailscale' : 'Tailscale settings'}</h3><button type="button" class="btn ghost sm" data-act="guide" data-id="tailscale">${icon('book')}Setup guide</button></div>
     <div class="dlg-body">
@@ -2913,6 +3752,11 @@ function tailscaleDialog(turnOn) {
         <option value="tailnet">Tailnet only (Tailscale Serve)</option>
         <option value="funnel">Public internet (Tailscale Funnel)</option></select>
         <span class="hint" style="font-weight:400">Gives the dashboard an https://…ts.net address. Funnel makes it reachable by anyone who knows the address; the password still protects it.</span></label>
+      ${routeApps.length ? `<div lang="${locale}"${locale === 'ar' ? ' dir="rtl"' : ''} style="display:flex;flex-direction:column;gap:8px">
+        <span style="font-size:var(--text-sm);font-weight:550;color:var(--text-2)">${esc(copy.appRoutes)}</span>
+        <span class="hint">${esc(copy.appRoutesHint)}</span>
+        ${routeApps.map(routeRow).join('')}
+      </div>` : ''}
       <label class="check"><input type="checkbox" name="exitNode"><span>Offer this phone as an exit node<br><span class="hint">Your other devices can send their internet traffic through the phone. Approve it in the admin console.</span></span></label>
       <label class="field">Subnet routes (optional)<input name="routes" placeholder="192.168.1.0/24" spellcheck="false" autocomplete="off">
         <span class="hint" style="font-weight:400">Lets tailnet devices reach other machines on the phone's network. Comma-separated; approve them in the admin console.</span></label>
@@ -2933,6 +3777,8 @@ function tailscaleDialog(turnOn) {
     dlg.onclose = () => resolve(dlg.returnValue !== 'ok' ? null : {
       hostname: f.hostname.value.trim(), authKey: f.authKey.value.trim(), clearAuthKey: !!f.clearAuthKey?.checked,
       serve: f.serve.value, exitNode: f.exitNode.checked, routes: f.routes.value, tags: f.tags.value, proxy: f.proxy.checked,
+      // "off" is sent too, so turning a route off is saved like turning one on.
+      appRoutes: Object.fromEntries(routeApps.map(a => [a.id, f[`route_${a.id}`]?.value || 'off'])),
     });
     dlg.returnValue = '';
     dlg.showModal();
@@ -2941,7 +3787,7 @@ function tailscaleDialog(turnOn) {
 }
 async function tsSettings() {
   const body = await tailscaleDialog(false);
-  if (body) run(api('tailscale', {method: 'POST', body}), 'Applying Tailscale settings');
+  if (body && await confirmPublicRoutes(body)) run(api('tailscale', {method: 'POST', body}), 'Applying Tailscale settings');
 }
 
 // ---- Setup guides ----------------------------------------------------------------------
@@ -3011,9 +3857,13 @@ const GUIDES = {
       <p>Tailscale logs devices out after 180 days by default. In ${ext('https://login.tailscale.com/admin/machines', 'Machines')}, open the phone's <b>…</b> menu and choose <b>Disable key expiry</b> so it stays connected.</p>`},
     {title: 'Optional extras', html: () => `
       <ul><li><b>HTTPS dashboard:</b> choose <i>Tailnet only</i> under Settings for an <span class="mono">https://homedroid.&lt;tailnet&gt;.ts.net</span> address. Turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b> on the ${ext('https://login.tailscale.com/admin/dns', 'DNS page')} first.</li>
-      <li><b>Funnel</b> makes that address public. The tailnet policy must allow Funnel; if it doesn't, the card shows the link to turn it on.</li>
+      <li><b>App HTTPS addresses:</b> the same Settings dialog lists every installed app. Set one to <i>Tailnet</i> for a private <span class="mono">https://homedroid.&lt;tailnet&gt;.ts.net:&lt;port&gt;</span> address, or to <i>Public</i> to publish it with Funnel. Homedroid re-applies these routes after every restart and update.</li>
+      <li><b>Funnel</b> makes an address public. The tailnet policy must allow Funnel; if it doesn't, the card shows the link to turn it on.</li>
       <li><b>Exit node</b> and <b>subnet routes</b> need approving under the phone's <b>Edit route settings</b> in Machines.</li>
       <li><b>Local proxy</b> lets programs on the phone (in Alpine, for example) reach your other devices through <span class="mono">127.0.0.1:1055</span>.</li></ul>`},
+    {title: 'Why not ZeroTier?', html: () => `
+      <p>Homedroid can run Tailscale because tailscaled has a userspace mode (<span class="mono">--tun=userspace-networking</span>): no root, no VPN slot, no TUN device. ZeroTier has no such mode. Its service presents a network to the system as a TUN/TAP interface, and its own manual says it must run as root unless it isn't going to join networks. Android hands a TUN device only to an app that takes the phone's VPN slot through <span class="mono">VpnService</span>, which Homedroid doesn't do, so a ZeroTier module here couldn't carry traffic. Alpine also stopped packaging <span class="mono">zerotier-one</span> after 3.17, and Homedroid runs Alpine 3.24.</p>
+      <p class="hint">For a public address instead of private access, use a Cloudflare Tunnel.</p>`},
   ]},
   adguard: {title: 'Block ads with AdGuard Home', steps: [
     {title: 'How it works', html: () => `
@@ -3057,11 +3907,11 @@ const GUIDES = {
       <p>Keep Vaultwarden off the public internet while still giving all your Tailscale devices a valid HTTPS certificate:</p>
       <ol><li>Turn on the <b>Tailscale</b> module and sign in.</li>
       <li>In the ${ext('https://login.tailscale.com/admin/dns', 'Tailscale admin console, DNS')}, enable both <b>MagicDNS</b> and <b>HTTPS Certificates</b>.</li>
-      <li>Over SSH or terminal, expose loopback port 8000 over HTTPS:<pre class="mono">tailscale serve --bg --https=8443 http://127.0.0.1:8000</pre></li></ol>
-      <p>Your vault is now at <span class="mono">https://${esc(tsDns() || 'homedroid.<tailnet>.ts.net')}:8443</span> for devices on your tailnet.</p>
-      <p class="hint">When Tailscale's <i>HTTPS address for this dashboard</i> is <b>Off</b> or <b>Tailnet</b>, Homedroid runs <span class="mono">serve reset</span> / <span class="mono">funnel reset</span> on server restarts or app installs and restores only the dashboard route, clearing port <span class="mono">8443</span>. After a restart, re-run <span class="mono">tailscale serve --bg --https=8443 http://127.0.0.1:8000</span> (do not run a reset command), or use Cloudflare Tunnel for persistent HTTPS.</p>`},
+      <li>On the <b>Tailscale</b> card open <b>Settings</b>, find <b>App HTTPS addresses</b> and set <b>Vaultwarden</b> to <b>Tailnet</b> (or <b>Public</b> to publish it on the internet with Funnel), then click <b>Save</b>. No command to type.</li></ol>
+      <p>Your vault is now at <span class="mono">https://${esc(tsDns() || 'homedroid.<tailnet>.ts.net')}:8000</span> for devices on your tailnet.</p>
+      <p class="hint">Homedroid saves that route and re-applies it after every restart, update and settings change, so there is nothing to re-run. Tailnet keeps the app private to your tailnet; Public publishes it on port <span class="mono">8443</span> or <span class="mono">10000</span>. Cloudflare Tunnel (Option A) stays the way to reach the vault at your own domain.</p>`},
     {title: 'Create your account and lock down signups', html: () => `
-      <ol><li>Open your private (or Access-protected) <span class="mono">https://...</span> Vaultwarden URL and click <b>Create account</b> with a strong master password.</li>
+      <ol><li>New installs have open sign-up turned off, so nobody who finds the address can register. To create your own account, do steps 2 and 3 first, then in <span class="mono">/admin</span> open <b>Users</b>, invite your own email address (no mail server needed), and click <b>Create account</b> on your private (or Access-protected) <span class="mono">https://...</span> Vaultwarden URL with that address and a strong master password. Installs from before this change keep their sign-up setting: uncheck <b>Allow new signups</b> there once your accounts exist.</li>
       <li>Connect over <b>SSH</b> (<span class="mono">ssh -p ${sshPort()} ${esc(lanIp())}</span>, then <span class="mono">alpine</span>), <b>ADB</b>, or an <b>HTTPS dashboard</b> — avoid the default <span class="mono">http://</span> web terminal, because <span class="mono">ws://</span> sends terminal output over the LAN unencrypted — and read your initial admin token:<pre class="mono">cat /var/lib/vaultwarden/.admin-token</pre></li>
       <li>Open <span class="mono">&lt;your-https-url&gt;/admin</span> and sign in with that token.</li>
       <li>Under <b>General settings</b>, set <b>Domain URL</b> to your real <span class="mono">https://...</span> address, uncheck <b>Allow new signups</b>, verify <b>Users</b> contains only your accounts, and save before opening any public hostname.</li></ol>`},
@@ -3069,7 +3919,7 @@ const GUIDES = {
       <p>Official Bitwarden clients work straight against your phone:</p>
       <ol><li>Install the Bitwarden app on Android/iOS, desktop, or browser extension.</li>
       <li>On the login screen, open <b>Logging in on</b> (Server URL) and choose <b>Self-hosted</b>.</li>
-      <li>Enter your Vaultwarden URL (for example <span class="mono">https://vault.example.com</span> or <span class="mono">https://${esc(tsDns() || 'homedroid.<tailnet>.ts.net')}:8443</span>) and save.</li>
+      <li>Enter your Vaultwarden URL (for example <span class="mono">https://vault.example.com</span> or <span class="mono">https://${esc(tsDns() || 'homedroid.<tailnet>.ts.net')}:8000</span>) and save.</li>
       <li>Sign in with your email and master password, then turn on Autofill and biometrics/PIN unlock in the Bitwarden app.</li></ol>`},
     {title: 'Backups and good to know', html: () => `
       <ul><li>All vault data lives in <span class="mono">/var/lib/vaultwarden</span> inside Alpine (<span class="mono">db.sqlite3</span>, <span class="mono">rsa_key.pem</span>, <span class="mono">attachments</span>, <span class="mono">config.json</span>). Use <b>Tools → Export vault</b> (password-protected JSON) regularly and keep a copy off the phone.</li>
@@ -3811,7 +4661,7 @@ async function renderCluster() {
   const o = c.outgoing, self = c.self;
   const requests = c.pending.map(p => `<div class="notice info wrap" style="margin-bottom:12px">${icon('cluster')}
       <span><b>${esc(p.name)}</b> (${esc(p.model)}, ${esc(p.address)}) wants to join the cluster. Approve only if its dashboard shows
-        <span class="pair-code">${esc(p.code.slice(0, 3))} ${esc(p.code.slice(3))}</span></span>
+        <span class="pair-code">${esc(fmtPairCode(p.code))}</span></span>
       <button class="btn primary sm" data-act="pairAnswer" data-id="${esc(p.id)}" data-answer="approve">${icon('check')}Approve</button>
       <button class="btn sm" data-act="pairAnswer" data-id="${esc(p.id)}" data-answer="reject">Reject</button></div>`);
   if (o) {
@@ -3820,7 +4670,7 @@ async function renderCluster() {
       expired: `The request to <b>${esc(o.name)}</b> expired. Try again.`, failed: `Pairing with <b>${esc(o.name)}</b> failed: ${esc(o.error || '')}`}[o.state] || '';
     requests.unshift(`<div class="notice ${o.state === 'approved' ? 'info' : o.state === 'waiting' ? 'info' : ''} wrap" style="margin-bottom:12px">
       ${o.state === 'waiting' ? '<span class="spinner"></span>' : icon(o.state === 'approved' ? 'check' : 'alert')}
-      <span>${text}${o.state === 'waiting' ? ` <span class="pair-code">${esc(o.code.slice(0, 3))} ${esc(o.code.slice(3))}</span>` : ''}</span>
+      <span>${text}${o.state === 'waiting' ? ` <span class="pair-code">${esc(fmtPairCode(o.code))}</span>` : ''}</span>
       <button class="btn ${o.state === 'waiting' ? '' : 'ghost'} sm" data-act="pairCancel">${o.state === 'waiting' ? 'Cancel' : 'Dismiss'}</button></div>`);
   }
   setHTML($('#clRequests'), requests.join(''));
@@ -3908,6 +4758,8 @@ function placeApp(kind, id) {
   };
   dlg.returnValue = ''; dlg.showModal();
 }
+/** The cluster pairing code in groups of 3-3-4 (10 digits) so two phones are easy to compare. */
+const fmtPairCode = c => String(c || '').replace(/^(\d{3})(\d{3})(\d+)$/, '$1 $2 $3');
 async function pairWith(address) {
   if ($('#modal').open) $('#modal').close();
   toast('Asking ' + address + '…');
@@ -4296,6 +5148,8 @@ const ACT = {
   closePreview: () => $('#preview').close(),
   dismissCapture: () => setHTML($('#captureNotice'), ''),
   updCheck: () => renderUpdate(true),
+  diagCopy: () => diagnosticsCopyReport(),
+  diagDownload: () => diagnosticsDownload(),
   async updInstall() {
     try { await api('update/install', {method: 'POST'}); toast('Downloading the update'); } catch (e) { toast(e.message, true); }
     renderUpdate();
@@ -4311,6 +5165,7 @@ const ACT = {
   toggleJob(b) { const el = b.closest('#jobBox, #depJob'); el._open = !el.querySelector('pre'); el._html = null; refresh(); },
   install(b) { const x = findMod(b.dataset.id); run(api(`modules/${x.id}/install`, {method: 'POST'}), `Installing ${x.name}`); },
   modConnection: b => showModuleConnection(b.dataset.id),
+  dismissSetupNotice: b => run(api(`modules/${encodeURIComponent(b.dataset.id)}/dismiss-setup-notice`, {method: 'POST'}), ''),
   async updateMod(b) {
     const x = findMod(b.dataset.id); b.disabled = true;
     try { await run(api(`modules/${x.id}/update`, {method: 'POST'}), `Updating ${x.name}`); }
@@ -4341,6 +5196,7 @@ const ACT = {
     finally { b.disabled = false; }
   },
   toggleMod,
+  setupAppLogin,
   clearMod: b => clearMod(findMod(b.dataset.id)),
   removeMod: b => removeMod(findMod(b.dataset.id)),
   mcEula: () => minecraftEula(),
@@ -4934,8 +5790,10 @@ function paintServices(el, d) {
   // Name each process after the module or deployment it belongs to.
   const owner = {};
   m.core.forEach(x => owner[{ssh: 'sshd', web: 'caddy', tunnel: 'cloudflared', tailscale: 'tailscaled'}[x.id]] = {name: x.name, port: x.id === 'web' ? x.port : 0});
-  m.apps.forEach(x => (x.services || [x.id]).forEach((svc, i, all) =>
-    owner[svc] = {name: all.length > 1 ? `${x.name} · ${svc.slice(x.id.length + 1)}` : x.name, port: i === all.length - 1 && x.openable !== false ? x.port : 0, https: x.https}));
+  m.apps.forEach(x => (x.services || [x.id]).forEach((svc, i, all) => {
+    const locked = !!x.loginSetup?.pending;
+    owner[svc] = {name: all.length > 1 ? `${x.name} · ${svc.slice(x.id.length + 1)}` : x.name, port: i === all.length - 1 && x.openable !== false && !locked ? x.port : 0, https: x.https};
+  }));
   deploys.forEach(x => owner['deploy-' + x.id] = {name: x.name, port: x.port});
   owner['ai-llama'] = {name: 'AI · model on this phone', port: 0};
   setHTML($('#ovServices', el), services.map(v => {
@@ -5365,20 +6223,22 @@ function parseCidrText(raw) {
 }
 const cidrHas = (c, ip) => { if (!ip || ip.bits !== c.bits) return false; const s = BigInt(c.bits - c.prefix); return (ip.n >> s) << s === c.base; };
 const isLoopback = ip => !!ip && (ip.bits === 32 ? ip.n >> 24n === 127n : ip.n === 1n);
-/** Deny wins; a scope with allow rules admits only those addresses; the phone itself (loopback) always gets in. */
-function fwAllows(rules, scope, ip) {
+/** Deny wins; a scope with allow rules admits only those addresses; the phone's own control panel (loopback with `panel`) always gets in. */
+function fwAllows(rules, scope, ip, panel) {
   const scoped = rules.filter(r => !r.scope || r.scope === 'all' || r.scope === scope).map(r => ({...r, c: parseCidrText(r.cidr)})).filter(r => r.c);
   if (!ip) return !scoped.some(r => r.action === 'allow');
-  if (isLoopback(ip)) return true;
+  if (panel && isLoopback(ip)) return true;
   if (scoped.some(r => r.action === 'deny' && cidrHas(r.c, ip))) return false;
   const allows = scoped.filter(r => r.action === 'allow');
   return !allows.length || allows.some(r => cidrHas(r.c, ip));
 }
 /** Per-row errors and whether these rules would block [you] from the dashboard. */
-function fwProblems(rules, you) {
+function fwProblems(rules, you, panel) {
   const errors = rules.map(r => parseCidrText(r.cidr) ? '' : 'Enter an address like 203.0.113.7, or a range like 192.168.1.0/24');
   const ip = you ? parseIpAddr(you) : null;
-  return {errors, valid: !errors.some(Boolean), lockout: !errors.some(Boolean) && !fwAllows(rules, 'dashboard', ip)};
+  const valid = !errors.some(Boolean);
+  // Tunnels, Tailscale and a browser on the phone arrive from 127.0.0.1 and follow the rules (only the app's own panel is exempt).
+  return {errors, valid, lockout: valid && !fwAllows(rules, 'dashboard', ip, panel), loopbackBlocked: valid && !fwAllows(rules, 'dashboard', parseIpAddr('127.0.0.1'), false)};
 }
 const fwBody = rules => ({rules: rules.map(r => ({action: r.action, cidr: r.cidr.trim(), scope: r.scope || 'all', note: (r.note || '').trim()}))});
 
@@ -6150,10 +7010,10 @@ function drawDocs() {
   if (dox.error) { el.innerHTML = `<div class="card pad">${notice('bad', esc(dox.error))}</div>`; return; }
   if (!d) return;
   const last = Math.min(d.total, d.offset + d.items.length);
-  setHTML(el, `<div class="row" style="margin-bottom:10px"><span class="hint grow">${d.total ? `${(d.offset + 1).toLocaleString()}–${last.toLocaleString()} of ${d.total.toLocaleString()} in <b class="mono">${esc(d.collection)}</b>` : 'No documents match.'}</span>
-      <button class="btn sm" data-act="docPage" data-d="-1" ${d.offset <= 0 ? 'disabled' : ''}>${icon('back')}Previous</button>
+  setHTML(el, `<div class="row" style="margin-bottom:10px;flex-wrap:wrap"><span class="hint grow" style="min-width:160px">${d.total ? `${(d.offset + 1).toLocaleString()}–${last.toLocaleString()} of ${d.total.toLocaleString()} in <b class="mono">${esc(d.collection)}</b>` : 'No documents match.'}</span>
+      <span class="row" style="margin-left:auto"><button class="btn sm" data-act="docPage" data-d="-1" ${d.offset <= 0 ? 'disabled' : ''}>${icon('back')}Previous</button>
       <button class="btn sm" data-act="docPage" data-d="1" ${last >= d.total ? 'disabled' : ''}>Next${icon('chev-right')}</button>
-      <button class="btn primary sm" data-act="docNew">${icon('plus')}New document</button></div>
+      <button class="btn primary sm" data-act="docNew">${icon('plus')}New document</button></span></div>
     ${d.items.map(x => `<div class="card doc"><div class="doc-head"><b class="mono ellipsis grow" title="${esc(x._id)}">${esc(x._id)}</b>
       <span class="hint" title="Created ${esc(dateFmt.format(x._created))}">updated ${esc(timeAgo(x._updated))}</span>
       <button class="btn ghost sm icon" data-act="docEdit" data-id="${esc(x._id)}" title="Edit" aria-label="Edit ${esc(x._id)}">${icon('edit')}</button>
@@ -6504,7 +7364,7 @@ const fwDirty = () => JSON.stringify(fwBody(fw.rules)) !== fw.saved;
 async function renderFirewall() {
   if (fw.loaded && fwDirty()) { fwSync(); return; }
   const d = await api('firewall');
-  fw.rules = (d.rules || []).map(r => ({...r})); fw.you = d.you; fw.saved = JSON.stringify(fwBody(fw.rules)); fw.loaded = true; fw.error = '';
+  fw.rules = (d.rules || []).map(r => ({...r})); fw.you = d.you; fw.panel = !!d.panel; fw.saved = JSON.stringify(fwBody(fw.rules)); fw.loaded = true; fw.error = '';
   $('#fwYou').textContent = d.you || 'unknown';
   drawFwRules(); fwSync();
 }
@@ -6520,19 +7380,20 @@ function drawFwRules() {
     : `<div class="empty">${icon('shield')}<div>No rules: everyone who can reach the phone gets in.<br><span class="hint">Add an <b>Allow</b> rule to let only certain addresses in, or a <b>Deny</b> rule to block some.</span></div></div>`;
 }
 function fwSync() {
-  const p = fwProblems(fw.rules, fw.you);
+  const p = fwProblems(fw.rules, fw.you, fw.panel);
   fw.rules.forEach((r, i) => { const el = $('#fwErr' + i); if (el) { el.textContent = p.errors[i]; el.style.color = p.errors[i] ? 'var(--bad)' : ''; } });
   const dirty = fwDirty();
   $('#fwSave').disabled = !dirty || !p.valid || p.lockout;
   $('#fwRevert').disabled = !dirty;
   $('#fwState').innerHTML = (p.lockout ? notice('bad', `<b>These rules would lock you out.</b> Your address, <span class="mono">${esc(fw.you)}</span>, would be blocked from the dashboard. Add an Allow rule that includes it, or remove the rule that blocks it.`, `<button class="btn sm" data-act="fwAddMe">Allow my address</button>`) : '')
+    + (!p.lockout && p.loopbackBlocked ? notice('warn', `<b>Remote access through Tailscale, Cloudflare Tunnel or a browser on the phone itself is blocked.</b> It arrives from <span class="mono">127.0.0.1</span>, which these rules block. Add <span class="mono">127.0.0.1</span> to the allowed addresses to keep it. The Homedroid app on the phone always gets in.`, `<button class="btn sm" data-act="fwAllowLoopback">Allow 127.0.0.1</button>`) : '')
     + (fw.error ? notice('bad', esc(fw.error)) : '') + (dirty && !fw.error && !p.lockout ? notice('info', 'You have unsaved changes.') : '');
   const t = $('#fwTestIp'); if (t) fwTest(t.value);
 }
 function fwTest(v) {
   const out = $('#fwTestOut'); if (!out) return;
   const ip = parseIpAddr(v);
-  out.innerHTML = !v.trim() ? '' : !ip ? '<span class="hint">That isn’t an address.</span>' : FW_SCOPES.slice(1).map(([s, n]) => { const ok = fwAllows(fw.rules, s, ip); return `<span class="badge ${ok ? 'running' : 'failed'}">${n}: ${ok ? 'allowed' : 'blocked'}</span>`; }).join(' ');
+  out.innerHTML = !v.trim() ? '' : !ip ? '<span class="hint">That isn’t an address.</span>' : FW_SCOPES.slice(1).map(([s, n]) => { const ok = fwAllows(fw.rules, s, ip, false); return `<span class="badge ${ok ? 'running' : 'failed'}">${n}: ${ok ? 'allowed' : 'blocked'}</span>`; }).join(' ');
 }
 const fwRow = el => +el.closest('[data-i]').dataset.i;
 CHG.fwAction = t => { fw.rules[fwRow(t)].action = t.value; t.className = 'act-' + t.value; fw.error = ''; fwSync(); };
@@ -6543,12 +7404,17 @@ INP.fwTest = t => fwTest(t.value);
 Object.assign(ACT, {
   fwAdd(b) { fw.rules.push({action: b.dataset.a || 'allow', cidr: b.dataset.cidr || '', scope: 'all', note: b.dataset.note || ''}); drawFwRules(); fwSync(); if (!b.dataset.cidr) $$('#fwRules [data-input="fwCidr"]').at(-1)?.focus(); },
   fwAddMe() { if (fw.you) { fw.rules.push({action: 'allow', cidr: fw.you, scope: 'dashboard', note: 'My address'}); drawFwRules(); fwSync(); } },
+  async fwAllowLoopback() {
+    if (!fw.rules.some(r => r.action === 'allow' && r.cidr.trim() === '127.0.0.1' && (r.scope || 'all') !== 'web')) fw.rules.push({action: 'allow', cidr: '127.0.0.1', scope: 'dashboard', note: 'Tunnels, Tailscale and this phone'});
+    drawFwRules(); fwSync();
+    const p = fwProblems(fw.rules, fw.you, fw.panel); if (p.valid && !p.lockout) await ACT.fwSave($('#fwSave'));
+  },
   fwDel(b) { fw.rules.splice(+b.dataset.i, 1); drawFwRules(); fwSync(); },
   fwRevert() { fw.loaded = false; fw.rules = []; fw.saved = '[]'; refresh(); },
   async fwSave(b) {
-    const p = fwProblems(fw.rules, fw.you); if (!p.valid || p.lockout) return;
+    const p = fwProblems(fw.rules, fw.you, fw.panel); if (!p.valid || p.lockout) return;
     b.disabled = true;
-    try { const d = await api('firewall', {method: 'POST', body: fwBody(fw.rules)}); fw.rules = (d.rules || []).map(r => ({...r})); fw.you = d.you; fw.saved = JSON.stringify(fwBody(fw.rules)); fw.error = ''; drawFwRules(); toast('Firewall saved'); }
+    try { const d = await api('firewall', {method: 'POST', body: fwBody(fw.rules)}); fw.rules = (d.rules || []).map(r => ({...r})); fw.you = d.you; fw.panel = !!d.panel; fw.saved = JSON.stringify(fwBody(fw.rules)); fw.error = ''; drawFwRules(); toast('Firewall saved'); }
     catch (e) { fw.error = e.message; }
     fwSync();
   },
@@ -8178,6 +9044,37 @@ Object.assign(ACT, {
 });
 registerPage('battery', renderBattery, 5000);
 
+
+// ---- Diagnostics -----------------------------------------------------------------------
+// A redacted plain-text report (GET /api/diagnostics, built by DiagnosticsCore.kt) for bug reports. The copy follows the browser language.
+const diagnosticsCopy = {
+  en: {title: 'Diagnostics', hint: 'A report with logs for bug reports. Passwords, keys and tokens are removed; check it before sharing.', copy: 'Copy report', download: 'Download', copied: 'Report copied', downloaded: 'Report downloaded', logsCopy: 'Copy diagnostics'},
+  'pt-BR': {title: 'Diagnóstico', hint: 'Um relatório com logs para relatos de problemas. Senhas, chaves e tokens são removidos; confira antes de compartilhar.', copy: 'Copiar relatório', download: 'Baixar', copied: 'Relatório copiado', downloaded: 'Relatório baixado', logsCopy: 'Copiar diagnóstico'},
+  ar: {title: 'التشخيص', hint: 'تقرير يتضمن السجلات لإرفاقه ببلاغات الأخطاء. تتم إزالة كلمات المرور والمفاتيح والرموز؛ راجعه قبل مشاركته.', copy: 'نسخ التقرير', download: 'تنزيل', copied: 'تم نسخ التقرير', downloaded: 'تم تنزيل التقرير', logsCopy: 'نسخ التشخيص'},
+};
+const diagLocale = moduleConnectionLocale(), diagText = diagnosticsCopy[diagLocale] || diagnosticsCopy.en;
+function diagChrome() {
+  for (const [id, key] of [['diagTitle', 'title'], ['diagHint', 'hint'], ['diagCopyBtn', 'copy'], ['diagDownloadBtn', 'download'], ['logDiagBtn', 'logsCopy']]) {
+    const el = $('#' + id); el.textContent = diagText[key]; el.lang = diagLocale; el.dir = diagLocale === 'ar' ? 'rtl' : 'ltr';
+  }
+}
+diagChrome();
+async function diagnosticsFetch() {
+  const res = await fetch(apiBase() + 'diagnostics', {headers: {'X-Homedroid-Request': '1'}});
+  if (res.status === 401) { showLogin(); throw new Error('Log in first'); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return {text: await res.text(), name: /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'homedroid-diagnostics.txt'};
+}
+async function diagnosticsCopyReport() {
+  try { await copyText((await diagnosticsFetch()).text, diagText.copied); } catch (e) { toast(e.message, true); }
+}
+async function diagnosticsDownload() {
+  try {
+    const {text, name} = await diagnosticsFetch(), url = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'})), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast(diagText.downloaded);
+  } catch (e) { toast(e.message, true); }
+}
 
 // ---- IPCam and settings ----------------------------------------------------------------
 function syncCameraNavigation(settings) {

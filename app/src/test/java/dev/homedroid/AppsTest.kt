@@ -8,13 +8,19 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(18, catalog.size)
+        assertEquals(22, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
         assertEquals(listOf("jellyfin", "jellyfin-web", "jellyfin-ffmpeg", "fontconfig", "font-dejavu", "harfbuzz"), byId.getValue("jellyfin").update.packages)
         assertEquals("apk", byId.getValue("qbittorrent").update.kind)
         assertEquals("apk", byId.getValue("adguard").update.kind)
+
+        val aria2 = byId.getValue("aria2")
+        assertEquals(6800, aria2.port)
+        assertFalse(aria2.openable)
+        assertEquals("apk", aria2.update.kind)
+        assertEquals(listOf("aria2"), aria2.update.packages)
 
         val mosquitto = byId.getValue("mosquitto")
         assertEquals(18830, mosquitto.port)
@@ -80,8 +86,34 @@ class AppsTest {
         assertTrue(valkeyScript.contains("mkdir -p /var/lib/valkey"))
         assertTrue(valkeyScript.contains("valkey-server --check-system"))
         assertTrue(valkeyScript.contains("grep -Eq '^\\[madvise-free-fork-bug\\]\\.\\.\\.(WARNING:|skipped)$'"))
-        assertTrue(valkeyScript.contains("exec valkey-server --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '' --appendonly no --shutdown-on-sigterm save --ignore-warnings ARM64-COW-BUG"))
-        assertTrue(valkeyScript.contains("exec valkey-server --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '60 1'"))
+        assertTrue(valkeyScript.contains("requirepass %s"))
+        assertEquals("{{secret}}", valkey.env["VALKEY_PASSWORD"])
+        assertTrue(valkeyScript.contains("exec valkey-server /var/lib/valkey/valkey.conf --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '' --appendonly no --shutdown-on-sigterm save --ignore-warnings ARM64-COW-BUG"))
+        assertTrue(valkeyScript.contains("exec valkey-server /var/lib/valkey/valkey.conf --bind 127.0.0.1 --port 6379 --dir /var/lib/valkey --save '60 1'"))
+
+        val abs = byId.getValue("audiobookshelf")
+        assertEquals("oci", abs.update.kind)
+        assertTrue(abs.openable)
+        assertEquals(listOf("arm64", "amd64"), abs.arches)
+        assertEquals("/media", abs.storagePath)
+        assertNull(abs.storageShared)
+        assertEquals("audiobookshelf", abs.authSetup?.kind)
+        assertEquals("config", abs.authSetup?.dataDir)
+        assertEquals("msg", abs.noticePattern!!.find("Homedroid audiobookshelf: msg")!!.groupValues[1])
+        assertEquals("$1", abs.noticeText)
+        val server = abs.services.single()
+        assertEquals(abs.port.toString(), server.env["PORT"])
+        assertTrue(abs.images.containsKey(server.image))
+        assertTrue(server.run!!.any { "audiobookshelf-bootstrap.cjs" in it })
+        assertEquals(
+            mapOf(
+                "@data/config" to "/config",
+                "@data/metadata" to "/metadata",
+                "@storage" to "/media",
+                "@helpers" to "/usr/local/lib/homedroid",
+            ),
+            server.binds.toMap(),
+        )
 
         val ha = byId.getValue("homeassistant").update
         assertEquals("pypi", ha.kind)
@@ -102,6 +134,68 @@ class AppsTest {
         assertEquals(listOf("vaultwarden", "vaultwarden-web-vault"), vw.update.packages)
         assertNotNull(vw.noticePattern!!.find("[2026-12-02][start][INFO] Rocket has launched from http://127.0.0.1:8000"))
         assertFalse(vw.run.any { ".admin-token" in it })
+
+        val n8n = byId.getValue("n8n")
+        assertEquals(5678, n8n.port)
+        assertTrue(n8n.openable)
+        assertEquals(listOf("arm64", "amd64"), n8n.arches)
+        assertEquals("n8nio/n8n:3.4.5@sha256:099941b764c43f6f3acd2683714fe32abb3a7eb3a2f3cb9ace1c7ad9bd0d668d", n8n.images["server"])
+        assertEquals("oci", n8n.update.kind)
+        assertEquals("admin@homedroid.local", n8n.connection?.username)
+        assertEquals("@data/n8n/.homedroid-password", n8n.connection?.passwordPath)
+        assertNull(n8n.noticePattern)
+        val n8nSvc = n8n.services.single { it.name == "server" }
+        assertEquals("false", n8nSvc.env["N8N_DIAGNOSTICS_ENABLED"])
+        assertEquals("false", n8nSvc.env["N8N_SECURE_COOKIE"])
+        assertEquals("0.0.0.0", n8nSvc.env["N8N_LISTEN_ADDRESS"])
+        assertEquals("{{secret}}", n8nSvc.env["N8N_ENCRYPTION_KEY"])
+        assertEquals(listOf("@data/n8n" to "/home/node/.n8n"), n8nSvc.binds)
+
+        val romm = byId.getValue("romm")
+        assertEquals(8095, romm.port)
+        assertTrue(romm.openable)
+        assertEquals(listOf("arm64", "amd64"), romm.arches)
+        assertEquals("rommapp/romm:5.5.2@sha256:2a25d29b01e74189b6d64565a9a71ca4c5bd578a2acf45abdc13477599da7076", romm.images["server"])
+        assertEquals("mariadb:11.4.8@sha256:bc474f00629f0123c10f9e1bca193a45d18af15a274cf0656acda64f1086c3b6", romm.images["db"])
+        assertEquals("oci", romm.update.kind)
+        assertNull(romm.connection)
+        assertEquals(listOf("db", "valkey", "api", "worker", "web"), romm.services.map { it.name })
+        assertEquals(listOf("romm-db", "romm-valkey", "romm-api", "romm-worker", "romm-web"), romm.serviceNames)
+        assertEquals("/romm/library", romm.storagePath)
+        val rommDb = romm.services.single { it.name == "db" }
+        assertEquals(listOf("@data/romm-db" to "/var/lib/mysql"), rommDb.binds)
+        assertTrue("MariaDB must not use native AIO under proot", rommDb.args.any { "innodb-use-native-aio=0" in it })
+        val rommApi = romm.services.single { it.name == "api" }
+        assertEquals("3306", rommApi.env["DB_PORT"])
+        assertEquals("6380", rommApi.env["REDIS_PORT"])
+        assertEquals("{{secret}}", rommApi.env["DB_PASSWD"])
+        assertTrue(rommApi.binds.contains("@storage" to "/romm/library"))
+        val rommWeb = romm.services.single { it.name == "web" }
+        assertEquals(romm.port.toString(), rommWeb.env["ROMM_PORT"])
+        val rommWorker = romm.services.single { it.name == "worker" }
+        assertEquals(rommApi.env["DB_PASSWD"], rommWorker.env["DB_PASSWD"])
+        assertEquals("apk add --no-cache valkey", romm.install)
+
+        val fireshare = byId.getValue("fireshare")
+        assertEquals(8010, fireshare.port)
+        assertEquals(listOf("arm64", "amd64"), fireshare.arches)
+        assertEquals("shaneisrael/fireshare:1.9.8-lite@sha256:2b7df076729e8574317da827b00d28723afa95ff05aaa33695aa7f0c7546f047", fireshare.images["server"])
+        assertEquals("oci", fireshare.update.kind)
+        assertEquals("admin", fireshare.connection?.username)
+        assertEquals("@data/fireshare/.homedroid-password", fireshare.connection?.passwordPath)
+        assertEquals("/videos", fireshare.storagePath)
+        assertEquals(listOf("api", "web"), fireshare.services.map { it.name })
+        val fireshareApi = fireshare.services.single { it.name == "api" }
+        assertEquals("8010", fireshareApi.env["FIRESHARE_PORT"])
+        assertEquals("true", fireshareApi.env["FIRESHARE_LITE"])
+        assertEquals("false", fireshareApi.env["ENABLE_TRANSCODING"])
+        assertEquals(listOf("@data/fireshare" to "/data", "@storage" to "/videos",
+            "@data/fireshare-images" to "/images", "@data/fireshare-processed" to "/processed"), fireshareApi.binds)
+        assertTrue(fireshareApi.run!!.joinToString(" ").contains("flask db upgrade"))
+        assertTrue("gunicorn's heartbeat file cannot live in Android's /dev/shm",
+            fireshareApi.run!!.joinToString(" ").contains("--worker-tmp-dir /tmp"))
+        val fireshareWeb = fireshare.services.single { it.name == "web" }
+        assertEquals(fireshare.port.toString(), fireshareWeb.env["FIRESHARE_PORT"])
     }
 
     @Test fun omitsUpdateFallsBackToOciOrManual() {

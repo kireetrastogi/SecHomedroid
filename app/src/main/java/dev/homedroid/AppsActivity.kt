@@ -1,11 +1,14 @@
 package dev.homedroid
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Typeface
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.text.InputFilter
 import android.view.Gravity
 import android.view.View
@@ -35,6 +38,15 @@ class AppsActivity : MobileActivity() {
     private lateinit var emptyInstalled: View
     private var errorSeen: String? = null
 
+    // Asked once: the phone's RAM can't change while the app runs.
+    private var lowRam: Boolean? = null
+
+    // Where a .jar the system picker returns belongs; cleared as soon as it is delivered.
+    private var pluginPick: ((Uri) -> Unit)? = null
+
+    /** Keeps a one-line field one line, whatever the keyboard sends. */
+    private val noNewlines = InputFilter { source, _, _, _, _, _ -> source.replace(Regex("[\\r\\n]+"), " ") }
+
     private val ui = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() { refresh(); ui.postDelayed(this, 1000) }
@@ -43,6 +55,12 @@ class AppsActivity : MobileActivity() {
     companion object {
         private const val CLEAR_TEXT =
             "Its settings, accounts and database are deleted and it starts like a fresh install."
+        private const val SHA1_LENGTH = 40
+        private const val PICK_PLUGIN_JAR = 76
+
+        /** What the plugin picker accepts: a jar, a provider that calls it octet-stream, or anything. */
+        private val PLUGIN_MIME_TYPES =
+            arrayOf("application/java-archive", "application/octet-stream", "*/*")
         private val ERROR = Regex("error|exception|fatal|failed|insufficient|denied", RegexOption.IGNORE_CASE)
     }
 
@@ -54,8 +72,10 @@ class AppsActivity : MobileActivity() {
         val progress: LinearProgress,
         val storageRow: View?,
         val storage: TextView?,
+        val setupRow: View,
         val install: UiButton,
         val open: UiButton,
+        val setupLogin: UiButton,
         val turnOn: UiButton,
         val update: UiButton,
         val manage: UiButton,
@@ -66,6 +86,7 @@ class AppsActivity : MobileActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val paths = Paths(this)
+        Jobs.log.persistTo(java.io.File(paths.logs, "jobs.log"))
         apps = Apps(this, paths)
         alpine = Alpine(this, paths)
         cfg = Config(this)
@@ -146,7 +167,7 @@ class AppsActivity : MobileActivity() {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, design.lp(design.dp(40), design.dp(40), end = Space.SM))
         val words = design.column()
-        words.addView(design.text(app.name, TypeStyle.TitleMedium).apply { isAccessibilityHeading = true })
+        words.addView(design.text(app.name, TypeStyle.TitleMedium).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true })
         words.addView(design.text("Port ${app.port} · ${app.size}", TypeStyle.BodySmall, p.onSurfaceVariant), design.lp(top = 2))
         head.addView(words, design.lp(0, -2, 1f))
         val pill = design.pill()
@@ -157,7 +178,10 @@ class AppsActivity : MobileActivity() {
             "mosquitto" -> getString(R.string.apps_mosquitto_description)
             "filex" -> getString(R.string.apps_filex_description)
             "minecraft" -> getString(R.string.apps_minecraft_description)
-            else -> app.description.substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }
+            "n8n" -> getString(R.string.apps_n8n_description)
+            "romm" -> getString(R.string.apps_romm_description)
+            "fireshare" -> getString(R.string.apps_fireshare_description)
+            else -> appDescription(app).substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }
         }
         box.addView(design.text(description, TypeStyle.BodyMedium, p.onSurfaceVariant),
             design.lp(top = Space.SM))
@@ -181,10 +205,22 @@ class AppsActivity : MobileActivity() {
             val r = design.row().apply { minimumHeight = design.dp(48) }
             r.addView(design.icon(Icon.Folder, p.onSurfaceVariant, 18), design.lp(design.dp(18), design.dp(18), end = Space.SM))
             storage = design.text("", TypeStyle.BodySmall, p.onSurfaceVariant).also { r.addView(it, design.lp(0, -2, 1f)) }
-            r.addView(design.button("Change", ButtonKind.Text) { chooseStorage(app) }.apply { contentDescription = "Change where ${app.name} keeps its ${app.storageLabel?.lowercase()}" })
+            r.addView(design.button("Change", ButtonKind.Text) { chooseStorage(app) }.apply { contentDescription = "Change where ${app.name} keeps its ${storageLabel(app)?.lowercase()}" })
             storageRow = r
             box.addView(r, design.lp(top = Space.XS))
         }
+
+        val setupRow = design.column().apply { visibility = View.GONE }
+        setupRow.addView(design.text(getString(R.string.apps_setup_notice, app.name), TypeStyle.BodySmall).apply {
+            setPadding(design.dp(Space.MD), design.dp(Space.SM + 2), design.dp(Space.MD), design.dp(Space.SM + 2))
+            background = design.shape(design.containerOf(Tone.Warning), Shape.MD)
+            setTextColor(design.onContainerOf(Tone.Warning))
+        })
+        setupRow.addView(design.button(getString(R.string.apps_setup_notice_dismiss), ButtonKind.Text, compact = true) {
+            SetupNoticeCore.dismiss(apps.dataDir(app))
+            refresh()
+        }, design.lp(-2, -2))
+        box.addView(setupRow, design.lp(top = Space.SM))
 
         val actions = design.row()
         val install = design.button("Install", ButtonKind.Filled, compact = true) {
@@ -196,14 +232,17 @@ class AppsActivity : MobileActivity() {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:${app.port}"))) }
                 .onFailure { design.snackbar("Install a browser to open ${app.name}") }
         }
+        val setupLogin = design.button(getString(R.string.apps_setup_login), ButtonKind.Filled, compact = true) {
+            setupLoginSheet(app)
+        }
         val turnOn = design.button("Turn on", ButtonKind.Filled, compact = true) { setDisabled(app, false) }
         val update = design.button("Update", ButtonKind.Tonal, compact = true) { confirmUpdate(app) }
         val manage = design.button("Manage", ButtonKind.Outlined, compact = true) { manageSheet(app) }
-        for (b in listOf(install, open, turnOn, update, manage)) {
+        for (b in listOf(install, open, setupLogin, turnOn, update, manage)) {
             actions.addView(b, design.lp(0, -2, 1f, start = Space.XXS, end = Space.XXS))
         }
         box.addView(actions, design.lp(top = Space.SM))
-        cards += Card(app, box, pill, notice, progress, storageRow, storage, install, open, turnOn, update, manage)
+        cards += Card(app, box, pill, notice, progress, storageRow, storage, setupRow, install, open, setupLogin, turnOn, update, manage)
         return box
     }
 
@@ -266,16 +305,20 @@ class AppsActivity : MobileActivity() {
                     c.notice.setTextColor(design.onContainerOf(tone))
                 }
             }
+            c.setupRow.setVisibleIfChanged(SetupNoticeCore.visible(app.setupNotice, installed, apps.dataDir(app)))
             c.storageRow?.setVisibleIfChanged(installed)
-            c.storage?.setTextIfChanged("${app.storageLabel}: " + (cfg.storageDir(app) ?: "inside the app"))
+            c.storage?.setTextIfChanged("${storageLabel(app)}: " + (cfg.storageDir(app) ?: "inside the app"))
 
+            val loginPending = installed && !off && d?.state == Supervisor.State.RUNNING &&
+                AppAuth.statusFor(apps, app)?.pending == true
             c.install.setVisibleIfChanged(!installed)
-            c.open.setVisibleIfChanged(installed && !off && d?.state == Supervisor.State.RUNNING && app.openable)
+            c.open.setVisibleIfChanged(installed && !off && d?.state == Supervisor.State.RUNNING && app.openable && !loginPending)
+            c.setupLogin.setVisibleIfChanged(loginPending)
             c.turnOn.setVisibleIfChanged(installed && off)
             c.update.setVisibleIfChanged(installed)
             c.manage.setVisibleIfChanged(installed)
             if (installed) applyUpdateButton(c, app, upd, busy)
-            for (b in listOf(c.install, c.turnOn, c.manage)) if (b.isEnabled == busy) b.isEnabled = !busy
+            for (b in listOf(c.install, c.setupLogin, c.turnOn, c.manage)) if (b.isEnabled == busy) b.isEnabled = !busy
             c.installed = installed
         }
         applyFilter()
@@ -391,6 +434,117 @@ class AppsActivity : MobileActivity() {
         }
     }
 
+    private fun appDescription(app: AppDef): String =
+        if (app.id == "audiobookshelf") getString(R.string.module_audiobookshelf_description) else app.description
+
+    private fun storageLabel(app: AppDef): String? =
+        if (app.id == "audiobookshelf") getString(R.string.module_audiobookshelf_library) else app.storageLabel
+
+    private fun setupLoginSheet(app: AppDef) {
+        val s = design.sheet(
+            getString(R.string.apps_setup_login_title, app.name),
+            getString(R.string.apps_setup_login_hint, app.name, app.port),
+        )
+        val userField = design.field(s.body, getString(R.string.apps_setup_login_username), "root")
+        val passField = design.field(s.body, getString(R.string.apps_setup_login_password), "", secret = true)
+        val confirmField = design.field(s.body, getString(R.string.apps_setup_login_confirm_password), "", secret = true)
+        var closed = false
+        var submitting = false
+        s.onClosed = {
+            closed = true
+            passField.edit.setText("")
+            confirmField.edit.setText("")
+        }
+        val cancelBtn = design.button(getString(R.string.common_cancel), ButtonKind.Text) {
+            if (!submitting) s.close()
+        }
+        lateinit var submitBtn: UiButton
+        submitBtn = design.button(getString(R.string.apps_setup_login_submit), ButtonKind.Filled) {
+            if (submitting) return@button
+            userField.error(null); passField.error(null); confirmField.error(null)
+            val rawUser = userField.value
+            val password = passField.value
+            val confirm = confirmField.value
+            if (rawUser.any { it.code < 0x20 || it.code == 0x7f }) {
+                userField.error(getString(R.string.apps_setup_login_err_username_chars)); return@button
+            }
+            val username = rawUser.trim()
+            if (username.isEmpty()) {
+                userField.error(getString(R.string.apps_setup_login_err_username)); return@button
+            }
+            if (username.length > 64) {
+                userField.error(getString(R.string.apps_setup_login_err_username_long)); return@button
+            }
+            if (password.length < 8) {
+                passField.error(getString(R.string.apps_setup_login_err_password_short)); return@button
+            }
+            if (password.length > 128) {
+                passField.error(getString(R.string.apps_setup_login_err_password_long)); return@button
+            }
+            if (password.any { it.code < 0x20 || it.code == 0x7f }) {
+                passField.error(getString(R.string.apps_setup_login_err_password_chars)); return@button
+            }
+            if (password != confirm) {
+                confirmField.error(getString(R.string.apps_setup_login_err_mismatch)); return@button
+            }
+
+            submitting = true
+            s.dismissible = false
+            submitBtn.isEnabled = false
+            cancelBtn.isEnabled = false
+            submitBtn.setTextIfChanged(getString(R.string.apps_setup_login_saving))
+            s.dialog.setCancelable(false)
+            Thread({
+                val res = AppAuth.setupLogin(
+                    apps = apps,
+                    app = app,
+                    username = username,
+                    password = password,
+                    confirmPassword = confirm,
+                    onRestartFallback = { ServerService.restartAppServices(app) },
+                )
+                if (res.status == 200) ServerService.syncAuthGates()
+                ui.post {
+                    if (isFinishing || isDestroyed) return@post
+                    submitting = false
+                    s.dismissible = true
+                    s.dialog.setCancelable(true)
+                    submitBtn.isEnabled = true
+                    cancelBtn.isEnabled = true
+                    submitBtn.setTextIfChanged(getString(R.string.apps_setup_login_submit))
+                    if (res.status == 200) {
+                        val ready = res.body.optBoolean("ready", false)
+                        val msg = getString(
+                            if (ready) R.string.apps_setup_login_ready else R.string.apps_setup_login_restarting,
+                            app.name,
+                        )
+                        if (!closed) s.close()
+                        design.snackbar(msg, long = true)
+                        refresh()
+                    } else {
+                        val msg = setupLoginError(app, res)
+                        if (!closed) s.snackbar(msg) else design.snackbar(msg, long = true)
+                        if (res.errorKey == AppAuthCore.ERR_ALREADY_CONFIGURED) refresh()
+                    }
+                }
+            }, "app-setup-login").apply { isDaemon = true; start() }
+        }
+        val row = design.row().apply { gravity = Gravity.END }
+        row.addView(cancelBtn, design.lp(0, -2, 1f, end = Space.SM))
+        row.addView(submitBtn, design.lp(0, -2, 1f))
+        s.body.addView(row, design.lp(top = Space.XXL))
+        s.show()
+    }
+
+    private fun setupLoginError(app: AppDef, res: AppAuth.SetupResult): String = when (res.errorKey) {
+        AppAuthCore.ERR_ALREADY_CONFIGURED -> getString(R.string.apps_setup_login_err_already_configured, app.name)
+        AppAuthCore.ERR_UNREACHABLE -> getString(R.string.apps_setup_login_err_unreachable, app.name)
+        AppAuthCore.ERR_UNEXPECTED -> getString(R.string.apps_setup_login_err_unexpected, app.name)
+        AppAuthCore.ERR_REJECTED, AppAuthCore.ERR_VALIDATION -> getString(R.string.apps_setup_login_err_rejected, app.name)
+        AppAuthCore.ERR_UNSUPPORTED -> getString(R.string.apps_setup_login_err_unsupported, app.name)
+        else -> getString(R.string.common_something_wrong)
+    }
+
     private fun confirmUpdate(app: AppDef) {
         design.confirm("Update ${app.name}?", "Downloads the newest version. Its settings and data are kept; it restarts when the update is done.",
             "Update") {
@@ -403,7 +557,7 @@ class AppsActivity : MobileActivity() {
     private fun manageSheet(app: AppDef) {
         val s = design.sheet(app.name, "Port ${app.port} · ${app.size}")
         app.connection?.let { connection ->
-            connection.password(alpine.root)?.let { password ->
+            connection.password(alpine.root, apps.dataDir(app))?.let { password ->
                 s.body.addView(design.text(getString(R.string.apps_connection_details, app.port, connection.username, password), TypeStyle.BodyMedium).apply {
                     setTextIsSelectable(true)
                 }, design.lp(bottom = Space.MD))
@@ -412,9 +566,13 @@ class AppsActivity : MobileActivity() {
         ModuleResources.of(this, app.id)?.let { resources ->
             s.body.addView(design.text(resources.summary, TypeStyle.BodyMedium, p.onSurfaceVariant), design.lp(bottom = Space.XS))
             val note = when (app.id) {
+                "audiobookshelf" -> getString(R.string.module_audiobookshelf_resources)
                 "mosquitto" -> getString(R.string.apps_mosquitto_resource_note)
                 "filex" -> getString(R.string.apps_filex_resource_note)
                 "minecraft" -> getString(R.string.apps_minecraft_resource_note)
+                "n8n" -> getString(R.string.apps_n8n_resource_note)
+                "romm" -> getString(R.string.apps_romm_resource_note)
+                "fireshare" -> getString(R.string.apps_fireshare_resource_note)
                 else -> resources.note
             }
             if (note.isNotBlank()) s.body.addView(design.text(note, TypeStyle.BodySmall, p.onSurfaceVariant),
@@ -426,6 +584,8 @@ class AppsActivity : MobileActivity() {
             setDisabled(app, !on)
         }
         g.item(run.view)
+        // Built inside the Minecraft branch, attached once the simple rows are in place.
+        var advanced: LinearLayout? = null
         if (app.id == "minecraft") {
             val storageDir = cfg.storageDir(app)
             val paper = MinecraftCore.state(alpine.root, storageDir)
@@ -444,6 +604,7 @@ class AppsActivity : MobileActivity() {
                     }
                 }.view)
             }
+            // The two decisions a first run makes stay at the top of the sheet, in the order it makes them.
             g.item(design.listRow(Icon.Server, getString(R.string.minecraft_settings_row),
                 getString(R.string.minecraft_settings_row_supporting)) {
                 s.close()
@@ -456,6 +617,43 @@ class AppsActivity : MobileActivity() {
                 s.close()
                 pickMinecraftVersion(paper)
             }.also { it.setEnabled(!busy) }.view)
+
+            // Everything else hides behind one Advanced row, attached below the location row so the
+            // simple rows keep the top of the sheet.
+            val packName = MinecraftCore.resourcePackName(paper.resourcePack)
+            val packSub = if (packName.isEmpty()) {
+                getString(R.string.minecraft_pack_none)
+            } else {
+                getString(R.string.minecraft_pack_active, packName)
+            }
+            val advBody = design.group().apply { visibility = View.GONE }
+            advBody.item(design.listRow(Icon.Cpu, getString(R.string.minecraft_performance_row),
+                getString(R.string.minecraft_performance_row_supporting)) {
+                s.close()
+                minecraftPerformance(storageDir)
+            }.view)
+            advBody.item(design.listRow(Icon.Layers, getString(R.string.minecraft_pack_row), packSub) {
+                s.close()
+                minecraftResourcePack(storageDir)
+            }.view)
+            advBody.item(design.listRow(Icon.Plug, getString(R.string.minecraft_plugins_row),
+                getString(R.string.minecraft_plugins_row_supporting)) {
+                s.close()
+                minecraftPlugins(app, storageDir)
+            }.view)
+            var advChevron: View? = null
+            fun toggleAdvanced() {
+                val open = advBody.visibility == View.GONE
+                advBody.visibility = if (open) View.VISIBLE else View.GONE
+                advChevron?.rotation = if (open) 90f else if (design.rtl) 180f else 0f
+            }
+            val advRow = design.listRow(Icon.Tune, getString(R.string.minecraft_advanced_row),
+                getString(R.string.minecraft_advanced_row_supporting)) { toggleAdvanced() }
+            advChevron = advRow.end.getChildAt(advRow.end.childCount - 1)
+            val advGroup = design.group()
+            advGroup.item(advRow.view)
+            advGroup.addView(advBody, design.lp())
+            advanced = advGroup
         } else {
             val upd = AppUpdates.statusFor(this, apps, alpine, app)
             val (updTitle, updSub, updEnabled) = when (upd?.status) {
@@ -480,9 +678,10 @@ class AppsActivity : MobileActivity() {
             }
             g.item(design.listRow(Icon.Refresh, updTitle, updSub) { s.close(); confirmUpdate(app) }.also { it.setEnabled(updEnabled) }.view)
         }
-        if (app.storagePath != null) g.item(design.listRow(Icon.Folder, "${app.storageLabel} location", cfg.storageDir(app) ?: "Inside the app") {
+        if (app.storagePath != null) g.item(design.listRow(Icon.Folder, "${storageLabel(app)} location", cfg.storageDir(app) ?: "Inside the app") {
             s.close(); chooseStorage(app)
         }.view)
+        advanced?.let { s.body.addView(it, design.lp()) }
         val danger = design.group(s.body)
         (danger.layoutParams as? LinearLayout.LayoutParams)?.topMargin = design.dp(Space.MD)
         danger.item(design.listRow(Icon.Trash, "Clear data", "Start over like a fresh install", Trailing.None) { s.close(); confirmClear(app) }.also { it.setEnabled(!busy) }.view)
@@ -653,6 +852,500 @@ class AppsActivity : MobileActivity() {
         sheet.show()
     }
 
+    /** Total RAM as Android reports it, so the load estimate knows what kind of phone this is. */
+    private fun lowRamPhone(): Boolean {
+        lowRam?.let { return it }
+        val memory = ActivityManager.MemoryInfo()
+        getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        val low = MinecraftCore.isLowRamPhone(memory.totalMem / (1024L * 1024L))
+        lowRam = low
+        return low
+    }
+
+    private fun profileLabel(profile: String) = when (profile) {
+        MinecraftCore.PROFILE_LOW_RAM -> getString(R.string.minecraft_perf_profile_low_ram)
+        MinecraftCore.PROFILE_BALANCED -> getString(R.string.minecraft_perf_profile_balanced)
+        else -> getString(R.string.minecraft_perf_profile_custom)
+    }
+
+    private fun entityLabel(density: String) = when (density) {
+        MinecraftCore.ENTITY_DENSITY_MINIMAL -> getString(R.string.minecraft_perf_entity_minimal)
+        MinecraftCore.ENTITY_DENSITY_REDUCED -> getString(R.string.minecraft_perf_entity_reduced)
+        else -> getString(R.string.minecraft_perf_entity_default)
+    }
+
+    private fun compressionLabel(threshold: Int) = if (threshold == MinecraftCore.NET_COMPRESSION_UNSET) {
+        getString(R.string.minecraft_perf_compression_off)
+    } else threshold.toString()
+
+    private fun cpuLabel(tier: String) = when (tier) {
+        "high" -> getString(R.string.minecraft_perf_cpu_high)
+        "medium" -> getString(R.string.minecraft_perf_cpu_medium)
+        else -> getString(R.string.minecraft_perf_cpu_low)
+    }
+
+    private fun tipLabel(tip: String) = when (tip) {
+        "memory" -> R.string.minecraft_perf_tip_memory
+        "nether" -> R.string.minecraft_perf_tip_nether
+        else -> R.string.minecraft_perf_tip_view_distance
+    }
+
+    /** The live load meter: RAM and CPU bars, plus the tips that apply to this phone. */
+    private inner class LoadMeter {
+        val view = design.card(padding = Space.MD)
+        private val ram = design.text("", TypeStyle.BodySmall, p.onSurfaceVariant)
+        private val ramBar = LinearProgress(this@AppsActivity, p.secondaryContainer, p.primary)
+        private val cpu = design.text("", TypeStyle.BodySmall, p.onSurfaceVariant)
+        private val cpuBar = LinearProgress(this@AppsActivity, p.secondaryContainer, p.primary)
+        private val tips = listOf("memory", "nether", "viewDistance").map { id ->
+            id to design.text("", TypeStyle.BodySmall, p.onSurfaceVariant).apply { visibility = View.GONE }
+        }
+
+        init {
+            view.addView(design.text(getString(R.string.minecraft_perf_load), TypeStyle.TitleSmall))
+            view.addView(ram, design.lp(top = Space.SM))
+            view.addView(ramBar, design.lp(top = Space.XS))
+            view.addView(cpu, design.lp(top = Space.SM))
+            view.addView(cpuBar, design.lp(top = Space.XS))
+            for ((_, tip) in tips) view.addView(tip, design.lp(top = Space.SM))
+        }
+
+        fun show(state: MinecraftCore.State, lowRam: Boolean) {
+            val load = MinecraftCore.estimateLoad(state, lowRam)
+            ram.setTextIfChanged(getString(R.string.minecraft_perf_load_ram, load.estimatedMb))
+            ramBar.fraction = load.estimatedMb / (MinecraftCore.MEMORY_MAX_MB + 512).toFloat()
+            cpu.setTextIfChanged(getString(R.string.minecraft_perf_load_cpu, cpuLabel(load.cpuTier)))
+            cpuBar.fraction = when (load.cpuTier) {
+                "high" -> 0.9f
+                "medium" -> 0.55f
+                else -> 0.25f
+            }
+            for ((id, tip) in tips) {
+                val on = id in load.tips
+                tip.setVisibleIfChanged(on)
+                if (on) tip.setTextIfChanged(getString(tipLabel(id)))
+            }
+        }
+    }
+
+    /**
+     * Performance presets and the knobs behind them, with the load estimate updating as they
+     * change. Each control writes only its own setting, so a manual change only makes the profile
+     * "Custom" and never overwrites the other values.
+     */
+    private fun minecraftPerformance(storageDir: String?) {
+        var paper = MinecraftCore.state(alpine.root, storageDir)
+        val lowRam = lowRamPhone()
+        val sheet = design.sheet(getString(R.string.minecraft_perf_title))
+        val meter = LoadMeter()
+        sheet.body.addView(meter.view)
+        lateinit var profileRow: MobileUi.ListRow
+        lateinit var viewDistanceRow: MobileUi.ListRow
+        lateinit var simulationRow: MobileUi.ListRow
+        lateinit var compressionRow: MobileUi.ListRow
+        lateinit var entityRow: MobileUi.ListRow
+        lateinit var netherRow: MobileUi.SwitchRow
+        lateinit var gcRow: MobileUi.SwitchRow
+
+        fun draw() {
+            meter.show(paper, lowRam)
+            profileRow.setSupporting("${profileLabel(paper.performanceProfile)} · ${getString(R.string.minecraft_perf_profile_supporting)}")
+            viewDistanceRow.setValue(getString(R.string.minecraft_perf_view_distance_value, paper.viewDistance))
+            simulationRow.setValue(getString(R.string.minecraft_perf_view_distance_value, paper.simulationDistance))
+            compressionRow.setValue(compressionLabel(paper.networkCompressionThreshold))
+            entityRow.setValue(entityLabel(paper.entityDensity))
+            netherRow.set(paper.allowNether, animate = false)
+            gcRow.set(paper.gcProfile == MinecraftCore.GC_PROFILE_LOW_RAM_G1GC, animate = false)
+        }
+
+        // Settings apply on the next start: baking a restart into every tap would interrupt players.
+        fun save(change: () -> MinecraftCore.State): Boolean {
+            val ok = try {
+                paper = change()
+                true
+            } catch (e: IllegalArgumentException) {
+                sheet.snackbar(e.message ?: getString(R.string.minecraft_settings_invalid))
+                false
+            }
+            draw()
+            return ok
+        }
+
+        val profiles = listOf(
+            MinecraftCore.PROFILE_LOW_RAM,
+            MinecraftCore.PROFILE_BALANCED,
+            MinecraftCore.PROFILE_CUSTOM,
+        )
+        val group = design.group(sheet.body)
+        profileRow = design.listRow(
+            Icon.Tune,
+            getString(R.string.minecraft_perf_profile),
+            getString(R.string.minecraft_perf_profile_supporting),
+            value = null,
+        ) {
+            design.choose(
+                getString(R.string.minecraft_perf_profile),
+                listOf(
+                    getString(R.string.minecraft_perf_profile_low_ram) to getString(R.string.minecraft_perf_profile_low_ram_supporting),
+                    getString(R.string.minecraft_perf_profile_balanced) to getString(R.string.minecraft_perf_profile_balanced_supporting),
+                    getString(R.string.minecraft_perf_profile_custom) to getString(R.string.minecraft_perf_profile_custom_supporting),
+                ),
+                profiles.indexOf(paper.performanceProfile).coerceAtLeast(0),
+            ) { i ->
+                val chosen = profiles[i]
+                if (chosen == MinecraftCore.PROFILE_CUSTOM) {
+                    sheet.snackbar(getString(R.string.minecraft_perf_profile_custom_supporting))
+                    return@choose
+                }
+                if (save { MinecraftCore.apply(alpine.root, storageDir, performanceProfile = chosen) }) {
+                    sheet.snackbar(getString(R.string.minecraft_perf_profile_applied, profileLabel(chosen)))
+                }
+            }
+        }
+        group.item(profileRow.view)
+
+        val viewSteps = (MinecraftCore.VIEW_DISTANCE_MIN..MinecraftCore.VIEW_DISTANCE_MAX).toList()
+        viewDistanceRow = design.listRow(
+            Icon.Globe,
+            getString(R.string.minecraft_perf_view_distance),
+            getString(R.string.minecraft_perf_view_distance_supporting),
+            value = getString(R.string.minecraft_perf_view_distance_value, paper.viewDistance),
+        ) {
+            design.choose(
+                getString(R.string.minecraft_perf_view_distance),
+                viewSteps.map { getString(R.string.minecraft_perf_view_distance_value, it) to null },
+                viewSteps.indexOf(paper.viewDistance).coerceAtLeast(0),
+            ) { i -> save { MinecraftCore.apply(alpine.root, storageDir, viewDistance = viewSteps[i]) } }
+        }
+        group.item(viewDistanceRow.view)
+
+        val simSteps = (MinecraftCore.SIMULATION_DISTANCE_MIN..MinecraftCore.SIMULATION_DISTANCE_MAX).toList()
+        simulationRow = design.listRow(
+            Icon.Cpu,
+            getString(R.string.minecraft_perf_simulation_distance),
+            getString(R.string.minecraft_perf_simulation_distance_supporting),
+            value = getString(R.string.minecraft_perf_view_distance_value, paper.simulationDistance),
+        ) {
+            design.choose(
+                getString(R.string.minecraft_perf_simulation_distance),
+                simSteps.map { getString(R.string.minecraft_perf_view_distance_value, it) to null },
+                simSteps.indexOf(paper.simulationDistance).coerceAtLeast(0),
+            ) { i -> save { MinecraftCore.apply(alpine.root, storageDir, simulationDistance = simSteps[i]) } }
+        }
+        group.item(simulationRow.view)
+
+        netherRow = design.switchRow(
+            Icon.Layers,
+            getString(R.string.minecraft_perf_allow_nether),
+            getString(R.string.minecraft_perf_allow_nether_supporting),
+            paper.allowNether,
+        ) { on -> save { MinecraftCore.apply(alpine.root, storageDir, allowNether = on) } }
+        group.item(netherRow.view)
+
+        val compressionSteps = listOf(MinecraftCore.NET_COMPRESSION_UNSET, 64, 128, 256, 512, 1024)
+        compressionRow = design.listRow(
+            Icon.Network,
+            getString(R.string.minecraft_perf_compression),
+            getString(R.string.minecraft_perf_compression_supporting),
+            value = compressionLabel(paper.networkCompressionThreshold),
+        ) {
+            design.choose(
+                getString(R.string.minecraft_perf_compression),
+                compressionSteps.map { compressionLabel(it) to null },
+                compressionSteps.indexOfFirst { it >= paper.networkCompressionThreshold }.coerceAtLeast(0),
+            ) { i ->
+                save { MinecraftCore.apply(alpine.root, storageDir, networkCompressionThreshold = compressionSteps[i]) }
+            }
+        }
+        group.item(compressionRow.view)
+
+        gcRow = design.switchRow(
+            Icon.Bolt,
+            getString(R.string.minecraft_perf_gc),
+            getString(R.string.minecraft_perf_gc_supporting),
+            paper.gcProfile == MinecraftCore.GC_PROFILE_LOW_RAM_G1GC,
+        ) { on ->
+            save {
+                MinecraftCore.apply(
+                    alpine.root,
+                    storageDir,
+                    gcProfile = if (on) MinecraftCore.GC_PROFILE_LOW_RAM_G1GC else MinecraftCore.GC_PROFILE_DEFAULT,
+                )
+            }
+        }
+        group.item(gcRow.view)
+
+        val densities = listOf(
+            MinecraftCore.ENTITY_DENSITY_MINIMAL,
+            MinecraftCore.ENTITY_DENSITY_REDUCED,
+            MinecraftCore.ENTITY_DENSITY_DEFAULT,
+        )
+        entityRow = design.listRow(
+            Icon.Nodes,
+            getString(R.string.minecraft_perf_entity),
+            getString(R.string.minecraft_perf_entity_supporting),
+            value = entityLabel(paper.entityDensity),
+        ) {
+            design.choose(
+                getString(R.string.minecraft_perf_entity),
+                densities.map { entityLabel(it) to null },
+                densities.indexOf(paper.entityDensity).coerceAtLeast(0),
+            ) { i -> save { MinecraftCore.apply(alpine.root, storageDir, entityDensity = densities[i]) } }
+        }
+        group.item(entityRow.view)
+
+        draw()
+        sheet.done()
+        sheet.show()
+    }
+
+    /** The pack the server hands to joining players; an untouched field keeps its value. */
+    private fun minecraftResourcePack(storageDir: String?) {
+        val paper = MinecraftCore.state(alpine.root, storageDir)
+        val sheet = design.sheet(getString(R.string.minecraft_pack_title))
+        // What players download right now, so a configured pack is obvious before anything is edited.
+        val packName = MinecraftCore.resourcePackName(paper.resourcePack)
+        if (packName.isEmpty()) {
+            sheet.body.addView(
+                design.text(getString(R.string.minecraft_pack_none), TypeStyle.BodySmall, p.onSurfaceVariant),
+                design.lp(bottom = Space.MD),
+            )
+        } else {
+            sheet.body.addView(
+                design.pill(getString(R.string.minecraft_pack_active, packName), Tone.Success).view,
+                design.lp(-2, -2, bottom = Space.MD),
+            )
+        }
+        val url = design.field(
+            sheet.body,
+            getString(R.string.minecraft_pack_url),
+            paper.resourcePack.orEmpty(),
+            supporting = getString(R.string.minecraft_pack_url_supporting),
+        )
+        url.edit.filters = arrayOf(InputFilter.LengthFilter(MinecraftCore.RESOURCE_PACK_URL_MAX))
+        val sha1 = design.field(
+            sheet.body,
+            getString(R.string.minecraft_pack_sha1),
+            paper.resourcePackSha1.orEmpty(),
+            supporting = getString(R.string.minecraft_pack_sha1_supporting),
+        )
+        sha1.edit.filters = arrayOf(InputFilter.LengthFilter(SHA1_LENGTH))
+        val require = design.switchRow(
+            Icon.Lock,
+            getString(R.string.minecraft_pack_require),
+            getString(R.string.minecraft_pack_require_supporting),
+            paper.requireResourcePack,
+        ) {}
+        sheet.body.addView(require.view)
+        val prompt = design.field(
+            sheet.body,
+            getString(R.string.minecraft_pack_prompt),
+            paper.resourcePackPrompt.orEmpty(),
+            supporting = getString(R.string.minecraft_pack_prompt_supporting),
+        )
+        prompt.edit.filters = arrayOf(InputFilter.LengthFilter(MinecraftCore.RESOURCE_PACK_PROMPT_MAX), noNewlines)
+        // One tap drops the link, the checksum, the prompt and the requirement together.
+        if (packName.isNotEmpty()) {
+            val remove = design.listRow(
+                Icon.Trash,
+                getString(R.string.minecraft_pack_remove),
+                packName,
+                Trailing.None,
+            ) {
+                try {
+                    MinecraftCore.apply(alpine.root, storageDir, resourcePack = "", requireResourcePack = false)
+                } catch (e: IllegalArgumentException) {
+                    sheet.snackbar(e.message ?: getString(R.string.minecraft_settings_invalid))
+                    return@listRow
+                }
+                sheet.close()
+                design.snackbar(getString(R.string.minecraft_pack_removed))
+                refresh()
+            }
+            remove.title.setTextColor(p.error)
+            sheet.body.addView(remove.view, design.lp(top = Space.MD))
+        }
+        sheet.actions(getString(R.string.minecraft_settings_save)) {
+            val link = url.value.trim().takeIf { it != paper.resourcePack.orEmpty() }
+            val checksum = sha1.value.trim().takeIf { it != paper.resourcePackSha1.orEmpty() }
+            val required = require.checked.takeIf { it != paper.requireResourcePack }
+            val message = prompt.value.replace(Regex("[\\r\\n]+"), " ").trim().takeIf { it != paper.resourcePackPrompt.orEmpty() }
+            if (link == null && checksum == null && required == null && message == null) {
+                sheet.close()
+                design.snackbar(getString(R.string.minecraft_settings_unchanged))
+                return@actions true
+            }
+            try {
+                MinecraftCore.apply(
+                    alpine.root,
+                    storageDir,
+                    resourcePack = link,
+                    resourcePackSha1 = checksum,
+                    requireResourcePack = required,
+                    resourcePackPrompt = message,
+                )
+            } catch (e: IllegalArgumentException) {
+                sheet.snackbar(e.message ?: getString(R.string.minecraft_settings_invalid))
+                return@actions false
+            }
+            design.snackbar(getString(R.string.minecraft_pack_saved))
+            refresh()
+            true
+        }
+        sheet.show()
+    }
+
+    /**
+     * The .jar plugins in the module's plugins folder, with a quick add and a remove on every row.
+     * A toggle is the same rename a user would do by hand.
+     */
+    private fun minecraftPlugins(app: AppDef, storageDir: String?) {
+        val sheet = design.sheet(getString(R.string.minecraft_plugins_title))
+        sheet.body.addView(
+            design.text(getString(R.string.minecraft_plugins_note), TypeStyle.BodyMedium, p.onSurfaceVariant),
+            design.lp(bottom = Space.MD),
+        )
+        val list = design.column()
+        sheet.body.addView(list)
+        val empty = design.text(getString(R.string.minecraft_plugins_empty), TypeStyle.BodyMedium, p.onSurfaceVariant)
+        sheet.body.addView(empty, design.lp(top = Space.SM))
+
+        fun draw() {
+            list.removeAllViews()
+            val plugins = MinecraftCore.listPlugins(alpine.root, storageDir)
+            empty.setVisibleIfChanged(plugins.isEmpty())
+            for (plugin in plugins) {
+                val action = getString(if (plugin.enabled) R.string.minecraft_plugin_disable else R.string.minecraft_plugin_enable)
+                val row = design.listRow(
+                    Icon.Plug,
+                    plugin.name,
+                    getString(R.string.minecraft_plugin_size, action, plugin.sizeBytes / 1024),
+                    trailing = Trailing.None,
+                ) {
+                    val toggled = runCatching {
+                        MinecraftCore.togglePlugin(alpine.root, storageDir, plugin.name, !plugin.enabled)
+                    }
+                    toggled.onFailure { e ->
+                        sheet.snackbar(e.message ?: getString(R.string.minecraft_settings_invalid))
+                    }
+                    // Plugin changes apply on the next start, so warn while the server is up.
+                    if (toggled.isSuccess && minecraftRunning(app)) {
+                        sheet.snackbar(getString(R.string.minecraft_plugins_restart_running))
+                    }
+                    draw()
+                }
+                row.title.typeface = Typeface.MONOSPACE
+                row.end.addView(
+                    design.button(getString(R.string.minecraft_plugin_remove), ButtonKind.DangerText) {
+                        design.confirm(
+                            getString(R.string.minecraft_plugin_remove_title, plugin.name),
+                            getString(R.string.minecraft_plugin_remove_message),
+                            getString(R.string.minecraft_plugin_remove),
+                            destructive = true,
+                        ) {
+                            val deleted = runCatching {
+                                MinecraftCore.deletePlugin(alpine.root, storageDir, plugin.name)
+                            }
+                            deleted.onFailure { e ->
+                                sheet.snackbar(e.message ?: getString(R.string.minecraft_settings_invalid))
+                            }
+                            deleted.onSuccess {
+                                sheet.snackbar(getString(R.string.minecraft_plugin_removed, plugin.name))
+                                draw()
+                            }
+                        }
+                    },
+                    design.lp(start = Space.XS),
+                )
+                list.addView(row.view)
+            }
+        }
+        draw()
+        val add = design.button(getString(R.string.minecraft_plugin_add), ButtonKind.Tonal, Icon.Plus) {
+            pickPluginJar(app, storageDir) { draw() }
+        }
+        sheet.body.addView(add, design.lp(top = Space.MD))
+        sheet.body.addView(
+            design.text(getString(R.string.minecraft_plugin_add_supporting), TypeStyle.BodySmall, p.onSurfaceVariant),
+            design.lp(top = Space.XS),
+        )
+        sheet.body.addView(
+            design.text(getString(R.string.minecraft_plugins_restart_note), TypeStyle.BodySmall, p.onSurfaceVariant),
+            design.lp(top = Space.MD),
+        )
+        sheet.done()
+        sheet.show()
+    }
+
+    /** Whether any of [app]'s daemons is up, so a settings change can say a restart is needed. */
+    private fun minecraftRunning(app: AppDef): Boolean =
+        ServerService.supervisor?.daemons.orEmpty()
+            .any { it.spec.name in app.serviceNames && it.state == Supervisor.State.RUNNING }
+
+    /** Opens the system picker for a plugin `.jar`, accepting anything a provider calls a jar. */
+    private fun pickPluginJar(app: AppDef, storageDir: String?, done: () -> Unit) {
+        pluginPick = { uri -> savePluginJar(app, storageDir, uri, done) }
+        try {
+            startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/java-archive")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, PLUGIN_MIME_TYPES),
+                PICK_PLUGIN_JAR,
+            )
+        } catch (_: Exception) {
+            pluginPick = null
+            design.snackbar(getString(R.string.minecraft_plugin_no_picker))
+        }
+    }
+
+    /** Copies the picked `.jar` into the plugins folder off the main thread, then refreshes the sheet. */
+    private fun savePluginJar(app: AppDef, storageDir: String?, uri: Uri, done: () -> Unit) {
+        val name = (displayName(uri) ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')).trim()
+        if (!name.endsWith(".jar")) {
+            design.snackbar(getString(R.string.minecraft_plugin_choose_jar))
+            return
+        }
+        design.snackbar(getString(R.string.minecraft_plugin_adding, name))
+        Thread({
+            val result = runCatching {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    MinecraftCore.savePlugin(alpine.root, storageDir, name, stream)
+                } ?: throw IllegalArgumentException(getString(R.string.minecraft_plugin_unreadable))
+            }
+            ui.post {
+                if (isFinishing || isDestroyed) return@post
+                result.onFailure { e ->
+                    design.snackbar(e.message ?: getString(R.string.minecraft_plugin_add_failed))
+                }
+                result.onSuccess { plugin ->
+                    design.snackbar(getString(R.string.minecraft_plugin_added, plugin.name))
+                    done()
+                    // A new jar loads on the next start, so warn while the server is up.
+                    if (minecraftRunning(app)) design.snackbar(getString(R.string.minecraft_plugins_restart_running))
+                }
+            }
+        }, "minecraft-plugin").apply { isDaemon = true; start() }
+    }
+
+    /** The file name the picker shows, or null when the provider does not offer one. */
+    private fun displayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_PLUGIN_JAR) return
+        val then = pluginPick
+        pluginPick = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null || then == null) return
+        then(uri)
+    }
+
     private fun activitySheet() {
         val s = design.sheet("Installation activity", Jobs.title?.let { if (Jobs.running) "$it…" else it })
         val output = Jobs.log.tail(80).joinToString("\n").ifEmpty { "No installation activity yet." }
@@ -673,7 +1366,7 @@ class AppsActivity : MobileActivity() {
         val options = listOf<Pair<String, String?>>("Inside the app" to "Default · no permission needed") +
             volumes.map { it.label to "${formatSize(it.free)} free" + if (it.appDirOnly) " · deleted if Homedroid is uninstalled" else "" }
         val selected = if (current == null) 0 else volumes.indexOfFirst { Storage.folderOn(it, app).path == current }.let { if (it < 0) -1 else it + 1 }
-        design.choose("${app.storageLabel} location", options, selected, "Where ${app.name} keeps its ${app.storageLabel?.lowercase()}. Existing files are not moved.") { i ->
+        design.choose("${storageLabel(app)} location", options, selected, "Where ${app.name} keeps its ${storageLabel(app)?.lowercase()}. Existing files are not moved.") { i ->
             if (i == 0) { setStorage(app, null); return@choose }
             val volume = volumes[i - 1]
             val dir = Storage.folderOn(volume, app)
@@ -736,7 +1429,7 @@ class AppsActivity : MobileActivity() {
      * shared by other apps, so the user types [LibraryDeleteCore.PHRASE] to go ahead.
      */
     private fun confirmLibraryDelete(app: AppDef, confirmLabel: String, go: () -> Unit) {
-        val label = app.storageLabel ?: "Library"
+        val label = storageLabel(app) ?: "Library"
         val s = design.sheet("Delete the ${label.lowercase()}?")
         s.body.addView(design.text(LibraryDeleteCore.warning(label, cfg.storageDir(app), apps.sharing(app).map { it.name }),
             TypeStyle.BodyLarge, p.onSurfaceVariant), design.lp(top = Space.XS))
@@ -750,7 +1443,7 @@ class AppsActivity : MobileActivity() {
 
     /** The checkbox label for deleting [app]'s library, naming apps that share it; null if it has none. */
     private fun libraryOption(app: AppDef): String? {
-        val label = app.storageLabel?.lowercase() ?: return null
+        val label = storageLabel(app)?.lowercase() ?: return null
         val sharing = apps.sharing(app).joinToString { it.name }
         return "Also delete everything in the $label" + if (sharing.isEmpty()) "" else " (also used by $sharing)"
     }
@@ -766,7 +1459,17 @@ class AppsActivity : MobileActivity() {
     private fun notice(app: AppDef, d: Supervisor.Daemon): String {
         val pattern = app.noticePattern ?: return ""
         val match = d.log.tail(400).asReversed().firstNotNullOfOrNull { pattern.find(it) } ?: return ""
-        return app.noticeText.orEmpty().replace("$1", match.groupValues.getOrElse(1) { "" })
+        val captured = match.groupValues.getOrElse(1) { "" }
+        if (app.id == "audiobookshelf") {
+            return when {
+                "First-run setup" in captured ->
+                    getString(R.string.module_audiobookshelf_notice_local_setup)
+                "Admin account created" in captured ->
+                    getString(R.string.module_audiobookshelf_notice_lan_ready)
+                else -> app.noticeText.orEmpty().replace("$1", captured)
+            }
+        }
+        return app.noticeText.orEmpty().replace("$1", captured)
     }
 
     /** The most telling recent log line of a crash-looping daemon. */

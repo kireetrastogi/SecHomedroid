@@ -15,7 +15,7 @@ const WINDOWS = process.platform === 'win32';
 // The tests that run the helper need sh and these commands (flock and sleep as on Alpine; a full
 // Git for Windows has them, trimmed portable copies may not). Without them they are skipped, not
 // failed: a missing flock would otherwise make every pass quietly do nothing.
-// openssl, awk and od set qBittorrent's password.
+// openssl, awk and od: the qBittorrent module's install script, which sets its password (tests/qbittorrent-auth.test.cjs).
 const TOOLS = ['curl', 'jq', 'flock', 'sleep', 'sed', 'openssl', 'awk', 'od'];
 function missingTools() {
   const r = spawnSync('sh', ['-c', `for t in ${TOOLS.join(' ')}; do command -v "$t" >/dev/null || echo "$t"; done`], {encoding: 'utf8'});
@@ -106,8 +106,11 @@ function arr(app, ver, category, store) {
 
 let root, servers = [], seerrDown = false, aria2Calls = 0;
 const ARIA2_SECRET = 'a'.repeat(32);
+const QBT_PASSWORD = 'Zk3 p&Q+9%mx';
+const qbtLogins = [];
 const stores = {radarr: {}, sonarr: {}, prowlarr: {}, seerr: {radarr: [], sonarr: []}};
-const qbt = {sid: null, logins: 0, added: []};
+// qBittorrent's session after a good login, and what the torrent command added with it.
+const qbt = {sid: null, added: []};
 
 function serve(port, handler) {
   return new Promise((resolve, reject) => {
@@ -117,10 +120,10 @@ function serve(port, handler) {
       req.on('end', () => {
         let json = null;
         try { json = data ? JSON.parse(data) : null; } catch {} // form posts (qBittorrent) aren't JSON
-        // [status, body, headers, text]: text bodies are sent as they are, others as JSON.
-        const [status, out, headers = {}, text = false] = handler(req, json, data);
-        res.writeHead(status, {'Content-Type': text ? 'text/plain' : 'application/json', ...headers});
-        res.end(text ? String(out) : JSON.stringify(out));
+        // [status, body, headers]: string bodies are sent as they are, others as JSON.
+        const [status, out, headers = {}] = handler(req, json, data);
+        res.writeHead(status, {'Content-Type': typeof out === 'string' ? 'text/plain' : 'application/json', ...headers});
+        res.end(typeof out === 'string' ? out : JSON.stringify(out));
       });
     });
     s.on('error', reject);
@@ -200,24 +203,20 @@ before(async () => {
   await serve(7878, arr('radarr', 'v3', 'movieCategory', stores.radarr));
   await serve(8989, arr('sonarr', 'v3', 'tvCategory', stores.sonarr));
   await serve(9696, arr('prowlarr', 'v1', 'category', stores.prowlarr));
-  // qBittorrent: without Homedroid's password file it skips its login (as LocalHostAuth=false did);
-  // with it, everything but the login answers 403 until the session cookie from logging in is sent.
+  // qBittorrent's Web UI: everything, this phone included, must log in first.
+  fs.mkdirSync(path.join(root, 'var/lib/qbittorrent'), {recursive: true});
+  fs.writeFileSync(path.join(root, 'var/lib/qbittorrent/.homedroid-webui'), QBT_PASSWORD);
   await serve(8081, (req, body, raw) => {
-    const pass = path.join(root, 'var/lib/qbittorrent/.homedroid-webui-password');
-    if (req.url === '/api/v2/auth/login') {
-      const f = new URLSearchParams(raw);
-      // qBittorrent's password: Homedroid's, unless a test changed it "in the Web UI".
-      const want = qbt.password ?? (fs.existsSync(pass) && fs.readFileSync(pass, 'utf8').trim());
-      if (want && f.get('username') === 'admin' && f.get('password') === want) {
-        qbt.sid = `sid${++qbt.logins}`;
-        return [200, 'Ok.', {'Set-Cookie': `SID=${qbt.sid}; HttpOnly; path=/`}, true];
-      }
-      return [200, 'Fails.', {}, true];
+    if (req.url === '/api/v2/auth/login' && req.method === 'POST') {
+      const form = new URLSearchParams(raw);
+      qbtLogins.push(Object.fromEntries(form));
+      if (form.get('username') !== 'admin' || form.get('password') !== QBT_PASSWORD) return [200, 'Fails.'];
+      qbt.sid = `sid${qbtLogins.length}`;
+      return [200, 'Ok.', {'Set-Cookie': `SID=${qbt.sid}; HttpOnly; path=/`}];
     }
-    const authed = !fs.existsSync(pass) || (qbt.sid && (req.headers.cookie || '').includes(`SID=${qbt.sid}`));
-    if (!authed) return [403, 'Forbidden', {}, true];
-    if (req.url === '/api/v2/app/version') return [200, 'v5.2.1', {}, true];
-    if (req.url === '/api/v2/torrents/add') { qbt.added.push(raw); return [200, 'Ok.', {}, true]; }
+    // The torrent command's endpoints, only with the session cookie from a login.
+    if (!qbt.sid || !(req.headers.cookie || '').includes(`SID=${qbt.sid}`)) return [403, 'Forbidden'];
+    if (req.url === '/api/v2/torrents/add') { qbt.added.push(raw); return [200, 'Ok.']; }
     if (req.url === '/api/v2/torrents/info') return [200, [{progress: 0.5, state: 'downloading', name: 'Big Buck Bunny'}]];
     return [404, {}];
   });
@@ -259,6 +258,8 @@ integration('link connects Radarr and Sonarr to qBittorrent and their library fo
     assert.equal(client.query, 'forceSave=true');
     assert.equal(fieldOf(client, 'host'), '127.0.0.1');
     assert.equal(fieldOf(client, 'port'), 8081);
+    assert.equal(fieldOf(client, 'username'), 'admin', 'qBittorrent no longer lets this phone in without a login');
+    assert.equal(fieldOf(client, 'password'), QBT_PASSWORD);
     assert.equal(fieldOf(client, cat), value);
     assert.equal(fieldOf(client, 'initialState'), 0, 'fields the helper does not set keep their defaults');
     assert.deepEqual(stores[app]['/rootfolder'].map(r => r.path), [folder]);
@@ -345,6 +346,7 @@ integration('aria2 is left alone until it is installed, then added beside qBitto
 test('the aria2 module is set up like the other torrent client', () => {
   const app = catalog.find(a => a.id === 'aria2');
   assert.equal(app.port, 6800);
+  assert.equal(app.openable, false, 'aria2 has no web UI of its own');
   assert.equal(app.storage.shared, 'Media', 'aria2 shares the media library with Jellyfin');
   assert.deepEqual(app.run, ['/usr/local/bin/homedroid-aria2']);
   assert.match(app.install, /^dir=\/media\/Downloads$/m);
@@ -473,118 +475,29 @@ integration('keys lists every API key', async () => {
   for (const k of Object.values(KEYS)) assert.match(out, new RegExp(k));
 });
 
-// --- qBittorrent's Web UI login ---------------------------------------------------------------
-const QBT_DIR = () => path.join(root, 'var/lib/qbittorrent');
-const QBT_CONF = () => path.join(QBT_DIR(), 'qBittorrent/config/qBittorrent.conf');
-const QBT_PASS = () => path.join(QBT_DIR(), '.homedroid-webui-password');
-const TORRENT = () => path.join(root, 'usr/local/bin/torrent');
-
-function qbtSetup(conf) {
-  fs.mkdirSync(path.dirname(QBT_CONF()), {recursive: true});
-  fs.writeFileSync(QBT_CONF(), conf);
-  // Stands in for qBittorrent: says how it was started, then exits.
-  fs.writeFileSync(path.join(root, 'usr/bin/qbittorrent-nox'), '#!/bin/sh\necho "qbittorrent-nox $*"\n', {mode: 0o755});
-}
-
-integration('a password set in qBittorrent itself is left alone', async () => {
-  const conf = '[Preferences]\nWebUI\\Port=8081\nWebUI\\LocalHostAuth=false\nWebUI\\Password_PBKDF2="@ByteArray(dXNlcg==:c2V0)"\n';
-  qbtSetup(conf);
-  const {code, out} = await run(['qbittorrent']);
-  assert.equal(code, 0, out);
-  assert.equal(fs.readFileSync(QBT_CONF(), 'utf8'), conf);
-  assert.ok(!fs.existsSync(QBT_PASS()));
-  assert.doesNotMatch(out, /Web UI login:/);
-  assert.match(out, /leaves its login settings as they are/);
-  assert.match(out, /qbittorrent-nox --profile=\S*var\/lib\/qbittorrent --confirm-legal-notice/, 'and qBittorrent still starts');
-});
-
-integration('qBittorrent gets a password, stored the way it checks them, and asks for it from this phone too', async () => {
-  qbtSetup('[LegalNotice]\nAccepted=true\n\n[Preferences]\nWebUI\\Port=8081\nWebUI\\LocalHostAuth=false\n');
-  // A torrent command from an older install, which can't log in.
-  fs.mkdirSync(path.dirname(TORRENT()), {recursive: true});
-  fs.writeFileSync(TORRENT(), '#!/bin/sh\napi=http://127.0.0.1:8081/api/v2\n', {mode: 0o755});
-  const {code, out} = await run(['qbittorrent']);
-  assert.equal(code, 0, out);
-  const pw = fs.readFileSync(QBT_PASS(), 'utf8').trim();
-  assert.match(pw, /^[0-9a-f]{32}$/);
-  if (!WINDOWS) assert.equal(fs.statSync(QBT_PASS()).mode & 0o777, 0o600, 'only the owner can read it');
-  assert.match(out, new RegExp(`Web UI login: admin / ${pw}`));
-  assert.ok(new RegExp(catalog.find(a => a.id === 'qbittorrent').notice.pattern).test(out), 'the module card picks up the login');
-  assert.match(out, /qbittorrent-nox --profile=\S*var\/lib\/qbittorrent --confirm-legal-notice/);
-
-  const conf = fs.readFileSync(QBT_CONF(), 'utf8');
-  for (const line of ['WebUI\\LocalHostAuth=true', 'WebUI\\Username=admin', 'WebUI\\Port=8081', '[LegalNotice]', 'Accepted=true']) {
-    assert.equal(conf.split('\n').filter(l => l === line).length, 1, line);
-  }
-  assert.doesNotMatch(conf, /LocalHostAuth=false/);
-  const [, salt, key] = /^WebUI\\Password_PBKDF2="@ByteArray\(([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)\)"$/m.exec(conf);
-  // qBittorrent's check: PBKDF2-HMAC-SHA512, 100000 rounds, 16-byte salt, 64-byte key.
-  assert.equal(Buffer.from(salt, 'base64').length, 16);
-  assert.equal(require('node:crypto').pbkdf2Sync(pw, Buffer.from(salt, 'base64'), 100000, 64, 'sha512').toString('base64'), key);
-
-  assert.match(fs.readFileSync(TORRENT(), 'utf8'), /exec \/usr\/local\/lib\/homedroid\/media-stack torrent "\$@"/, 'the old torrent command is replaced');
-
-  const again = await run(['qbittorrent']);
-  assert.equal(again.code, 0, again.out);
-  assert.equal(fs.readFileSync(QBT_PASS(), 'utf8').trim(), pw, 'the password is set once');
-  assert.equal(fs.readFileSync(QBT_CONF(), 'utf8'), conf);
-});
-
-integration('Radarr, Sonarr and Prowlarr log in to qBittorrent: earlier connections once, new ones when added', async () => {
-  const pw = fs.readFileSync(QBT_PASS(), 'utf8').trim();
-  const client = app => stores[app]['/downloadclient'].find(c => c.name === 'qBittorrent');
-  for (const app of ['radarr', 'sonarr', 'prowlarr']) assert.equal(fieldOf(client(app), 'username'), '', `${app} was connected without a login`);
-  for (const app of ['radarr', 'sonarr', 'prowlarr']) stores[app].puts = 0;
-  const {code, out} = await run(['link']);
-  assert.equal(code, 0, out);
-  for (const app of ['radarr', 'sonarr', 'prowlarr']) {
-    assert.equal(fieldOf(client(app), 'username'), 'admin', app);
-    assert.equal(fieldOf(client(app), 'password'), pw, app);
-    assert.equal(fieldOf(client(app), 'port'), 8081, `${app}: the rest of the connection is kept`);
-    assert.equal(stores[app].puts, 1, `${app}: only the qBittorrent connection is updated`);
-    assert.ok(fs.existsSync(path.join(root, 'var/lib', app, '.homedroid-qbittorrent-login')));
-  }
-  await run(['link']);
-  for (const app of ['radarr', 'sonarr', 'prowlarr']) assert.equal(stores[app].puts, 1, `${app}: once`);
-
-  // A connection made from now on has the login from the start.
-  const items = stores.radarr['/downloadclient'];
-  items.splice(items.indexOf(client('radarr')), 1);
-  fs.rmSync(path.join(root, 'var/lib/radarr/.homedroid-linked-qbittorrent'));
-  await run(['link']);
-  assert.equal(fieldOf(client('radarr'), 'username'), 'admin');
-  assert.equal(fieldOf(client('radarr'), 'password'), pw);
-});
-
-integration('the torrent command logs in to add and list', async () => {
+// --- qBittorrent installs from Homedroid's earlier login ----------------------------------------
+// An earlier build kept the generated password in .homedroid-webui-password and wrote a torrent
+// command that hands over to "media-stack torrent"; both keep working until the module is updated.
+integration('an earlier login is adopted, and the old torrent command logs in to add and list', async () => {
+  const dir = path.join(root, 'var/lib/qbittorrent');
+  const cred = path.join(dir, '.homedroid-webui'), old = path.join(dir, '.homedroid-webui-password');
+  fs.rmSync(cred);
+  fs.writeFileSync(old, QBT_PASSWORD + '\n');
   qbt.added.length = 0;
   const added = await run(['torrent', 'magnet:?xt=urn:btih:abc']);
   assert.equal(added.code, 0, added.out);
   assert.match(added.out, /Added: magnet:\?xt=urn:btih:abc/);
+  assert.equal(fs.readFileSync(cred, 'utf8'), QBT_PASSWORD, 'the earlier password becomes the module\'s own, without its newline');
   assert.equal(qbt.added.length, 1);
-  assert.match(qbt.added[0], /magnet:\?xt=urn:btih:abc/);
   assert.match(qbt.added[0], /sequentialDownload/);
   const list = await run(['torrent', 'list']);
   assert.equal(list.code, 0, list.out);
   assert.match(list.out, /50%\tdownloading\tBig Buck Bunny/);
-
-  qbt.password = 'changed-in-the-web-ui';
-  qbt.sid = null;
-  const before = qbt.logins;
-  const refused = await run(['torrent', 'list']);
-  qbt.password = undefined;
-  assert.notEqual(refused.code, 0);
-  assert.match(refused.out, /didn't take Homedroid's password/);
-  assert.equal(qbt.logins, before, 'no session from a wrong password');
-});
-
-test('qBittorrent starts through the helper, which sets its login, and the torrent command hands over to it', () => {
-  const app = catalog.find(a => a.id === 'qbittorrent');
-  assert.deepEqual(app.run, ['/usr/local/lib/homedroid/media-stack', 'qbittorrent']);
-  assert.doesNotMatch(app.install, /LocalHostAuth=false/, 'no skipping the login for this phone');
-  assert.match(app.install, /^apk add --no-cache qbittorrent-nox curl jq openssl$/m);
-  assert.match(app.install, /exec \/usr\/local\/lib\/homedroid\/media-stack torrent "\$@"/);
-  assert.doesNotMatch(app.install, /api\/v2\/torrents/, 'the API is only used by the helper, which logs in');
+  // The module's own password wins over an earlier one.
+  fs.writeFileSync(old, 'stale');
+  assert.equal((await run(['torrent', 'list'])).code, 0);
+  assert.equal(fs.readFileSync(cred, 'utf8'), QBT_PASSWORD);
+  fs.rmSync(old);
 });
 
 test('every CPU an app is offered on has a pinned build', () => {
@@ -614,7 +527,7 @@ test('the Cloudflare solver is an in-app module on the port the helper connects 
   const solverCore = fs.readFileSync('app/src/main/java/dev/homedroid/SolverCore.kt', 'utf8');
   assert.match(solverCore, /const val PORT = 8191/);
   const solver = fs.readFileSync('app/src/main/java/dev/homedroid/Solver.kt', 'utf8');
-  assert.match(solver, /bindAddress = LOOPBACK_V4\b/, 'it listens on 127.0.0.1 only');
+  assert.match(solver, /bindAddress = NetworkCore\.LOOPBACK_V4\)/, 'it listens on IPv4 loopback only, where Prowlarr connects (#136)');
   assert.match(solver, /cf-connecting-ip/, 'tunnel traffic is refused');
   const dashboard = fs.readFileSync('app/src/main/java/dev/homedroid/Dashboard.kt', 'utf8');
   assert.match(dashboard, /put\("id", "solver"\)/);
@@ -641,4 +554,49 @@ test('first login repairs an empty Forms account and preserves existing accounts
   assert.equal((await run(['initial-login', 'radarr'])).code, 0);
   assert.equal(stores.radarr.hostWrites, 1);
   assert.equal(stores.radarr.host.username, 'existing-user');
+});
+
+test('an existing qBittorrent connection made without a login gets the login, once', async () => {
+  // Installs from before qBittorrent required a login have the connection with an empty username.
+  for (const app of ['radarr', 'sonarr', 'prowlarr']) {
+    const [client] = stores[app]['/downloadclient'];
+    for (const f of client.fields) if (f.name === 'username' || f.name === 'password') f.value = '';
+  }
+  const {code, out} = await run(['link']);
+  assert.equal(code, 0, out);
+  for (const app of ['radarr', 'sonarr', 'prowlarr']) {
+    const client = stores[app]['/downloadclient'].find(c => c.name === 'qBittorrent');
+    assert.equal(fieldOf(client, 'username'), 'admin', app);
+    assert.equal(fieldOf(client, 'password'), QBT_PASSWORD, app);
+    assert.equal(client.query, 'forceSave=true');
+    assert.equal(stores[app]['/downloadclient'].filter(c => c.name === 'qBittorrent').length, 1, 'updated in place, not added again');
+  }
+  // A connection the user has set up with their own username is not touched.
+  const [client] = stores.radarr['/downloadclient'];
+  client.fields.find(f => f.name === 'username').value = 'mine';
+  client.fields.find(f => f.name === 'password').value = 'theirs';
+  await run(['link']);
+  assert.equal(fieldOf(stores.radarr['/downloadclient'][0], 'username'), 'mine');
+  assert.equal(fieldOf(stores.radarr['/downloadclient'][0], 'password'), 'theirs');
+});
+
+test('the helper only ever logs in with the stored qBittorrent password, and never when there is none', async () => {
+  assert.ok(qbtLogins.length > 0);
+  for (const l of qbtLogins) assert.deepEqual(l, {username: 'admin', password: QBT_PASSWORD}, 'no failed attempts that count toward a ban');
+  const file = path.join(root, 'var/lib/qbittorrent/.homedroid-webui');
+  fs.rmSync(file);
+  for (const app of ['radarr', 'sonarr', 'prowlarr']) {
+    stores[app]['/downloadclient'].length = 0;
+    fs.rmSync(path.join(root, 'var/lib', app, '.homedroid-linked-qbittorrent'));
+  }
+  const seen = qbtLogins.length;
+  await run(['link']);
+  assert.equal(qbtLogins.length, seen, 'no password file, no login attempt');
+  for (const app of ['radarr', 'sonarr', 'prowlarr']) assert.equal(stores[app]['/downloadclient'].length, 0, 'qBittorrent is not connected without its login');
+  fs.writeFileSync(file, QBT_PASSWORD);
+});
+
+test('media-stack never relies on qBittorrent skipping the login', () => {
+  assert.doesNotMatch(script, /api\/v2\/app\/version/);
+  assert.doesNotMatch(script, /\\"username\\":\\"\\"/);
 });

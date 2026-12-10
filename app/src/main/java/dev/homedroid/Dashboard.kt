@@ -1,11 +1,13 @@
 package dev.homedroid
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import org.json.JSONArray
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import org.json.JSONObject
+import java.io.File
 import java.security.MessageDigest
 
 /**
@@ -188,6 +190,7 @@ class Dashboard(private val ctx: Context) {
         solver.stop()
         network.stop()
         databases.close()
+        domains.stop()
         cluster.stop()
         DesktopLink.closeIfInitialized()
         tailnetHttp.stop()
@@ -238,7 +241,7 @@ class Dashboard(private val ctx: Context) {
     }.getOrDefault(emptyList())
 
     private fun handle(r: Request): Response {
-        // Loopback (the phone itself) is never blocked; see FirewallCore.allows.
+        // Only the phone's own control panel is exempt from the firewall; see FirewallCore.allows.
         if (!firewall.allows(r)) return Response.error(403, "This address is blocked by the dashboard firewall")
         // The root to install on your devices; public, like any CA certificate.
         if (r.method == "GET" && r.path == "/ca.crt" && https != null) return Response(200, https.authority.root.encoded,
@@ -270,6 +273,8 @@ class Dashboard(private val ctx: Context) {
         if (r.path == "/mcp" || r.path.startsWith("/mcp/")) return mcp.handle(r)
         // Deploy hooks for CI: authenticated by their own token or signature, not a session.
         if (r.path.startsWith("/hooks/")) return deployApi.hook(r)
+        // A dashboard menu can be bookmarked on its own: /ai, /files, … (same page, same login).
+        if (r.method == "GET") DirectLinksCore.tabForPath(r.path)?.let { return page(r) }
         if (!r.path.startsWith("/api/")) return Response.error(404, "not found")
         val terminal = r.path == "/api/terminal" || r.path.startsWith("/api/nodes/") && r.path.endsWith("/terminal")
         if (!AuthSecurity.browserAllowed(r.method, r.headers, terminal)) {
@@ -405,6 +410,7 @@ class Dashboard(private val ctx: Context) {
             r.method == "GET" && seg == listOf("overview") -> Response.json(
                 JSONObject().put("status", status()).put("modules", modules()).put("deploys", deploysJson()).put("services", servicesJson())
             )
+            r.method == "GET" && seg == listOf("diagnostics") -> diagnostics()
             r.method == "GET" && seg == listOf("settings") -> Response.json(settings())
             r.method == "POST" && seg == listOf("settings") -> saveSettings(r)
             r.method == "GET" && seg == listOf("modules") -> {
@@ -419,6 +425,9 @@ class Dashboard(private val ctx: Context) {
             r.method == "POST" && seg == listOf("modules", "minecraft", "server") -> minecraftServer(r)
             r.method == "GET" && seg == listOf("modules", "minecraft", "versions") -> minecraftVersions(r)
             r.method == "POST" && seg == listOf("modules", "minecraft", "version") -> minecraftVersion(r)
+            r.method == "POST" && seg == listOf("modules", "minecraft", "plugin") -> minecraftPlugin(r)
+            r.method == "POST" && seg == listOf("modules", "minecraft", "plugin", "upload") -> minecraftPluginUpload(r)
+            r.method == "POST" && seg == listOf("modules", "minecraft", "plugin", "delete") -> minecraftPluginDelete(r)
             r.method == "POST" && seg.size == 3 && seg[0] in setOf("modules", "deploys") && seg[2] == "move" -> startMove(seg[0], seg[1], r)
             seg[0] == "deploys" && seg.size >= 3 && seg[2] in DeployApi.ACTIONS -> deployApi.handle(r, seg[1], seg[2], seg.drop(3), peer)
             r.method == "GET" && seg.size == 3 && seg[0] == "deploys" && seg[2] == "config" -> {
@@ -787,12 +796,16 @@ class Dashboard(private val ctx: Context) {
                 .put("storageLabel", a.storageLabel ?: JSONObject.NULL)
                 .put("storageDir", cfg.storageDir(a) ?: JSONObject.NULL)
                 .put("sharedWith", jsonArray(apps.sharing(a).map { it.name }))
+                .put("setupNotice", SetupNoticeCore.visible(a.setupNotice, installed, apps.dataDir(a)))
             var mcState: MinecraftCore.State? = null
             if (installed) {
                 AppUpdates.statusFor(ctx, apps, alpine, a)?.let { o.put("update", it.toJson()) }
                 if (a.id == "minecraft") {
                     mcState = MinecraftCore.state(alpine.root, cfg.storageDir(a))
                     o.put("server", mcState.toJson())
+                }
+                if (!cfg.isDisabled(a.id)) {
+                    AppAuth.statusFor(apps, a)?.let { o.put("loginSetup", it.toJson()) }
                 }
             }
             // Suppress a stale EULA log notice once the EULA has been accepted on disk.
@@ -850,6 +863,49 @@ class Dashboard(private val ctx: Context) {
         .put("error", Jobs.error ?: JSONObject.NULL)
         .put("log", jsonArray(Jobs.log.tail(200)))
 
+    /**
+     * A redacted plain-text report for bug reports. Reads only what the status endpoints already
+     * hold in memory or cache (no network, no proot); formatting and redaction are in [DiagnosticsCore].
+     * Other phones in the cluster get theirs through /api/nodes/<id>/diagnostics.
+     */
+    private fun diagnostics(): Response {
+        val d = Device(ctx)
+        val now = java.util.Date()
+        fun stamp(pattern: String) = java.text.SimpleDateFormat(pattern, java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(now)
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        val report = DiagnosticsCore.Report(
+            generatedAt = stamp("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+            appVersion = info.versionName.orEmpty(),
+            versionCode = code,
+            androidRelease = d.android,
+            sdk = android.os.Build.VERSION.SDK_INT,
+            deviceModel = d.model,
+            abi = android.os.Build.SUPPORTED_ABIS.joinToString(", "),
+            serverRunning = ServerService.running,
+            uptimeS = d.uptimeS,
+            ramFreeMb = d.ramFreeMb, ramTotalMb = d.ramTotalMb,
+            storageFreeMb = d.storageFreeMb, storageTotalMb = d.storageTotalMb,
+            batteryPercent = d.batteryPercent, charging = d.charging, batteryTempC = d.batteryTempC.toDouble(),
+            services = ServerService.supervisor?.daemons.orEmpty().map {
+                DiagnosticsCore.Service(it.spec.name, it.state.name.lowercase(), it.restarts, it.log.tail(DiagnosticsCore.MAX_SERVICE_LINES + 1))
+            },
+            job = DiagnosticsCore.Job(Jobs.title, Jobs.running, Jobs.error, Jobs.log.tail(DiagnosticsCore.MAX_JOB_LINES + 1)),
+            modules = apps.catalog.filter(apps::isInstalled).map { a ->
+                DiagnosticsCore.Module(a.id, appState(JSONObject(), a).getString("state"), AppUpdates.statusFor(ctx, apps, alpine, a)?.status)
+            },
+            solverLog = solver.log.tail(DiagnosticsCore.MAX_SERVICE_LINES + 1),
+        )
+        return Response(
+            200, DiagnosticsCore.format(report).toByteArray(Charsets.UTF_8), "text/plain; charset=utf-8",
+            mapOf(
+                "Content-Disposition" to "attachment; filename=\"${DiagnosticsCore.fileName(stamp("yyyyMMdd-HHmmss"))}\"",
+                "Cache-Control" to "no-store",
+            ),
+        )
+    }
+
     private fun logs(name: String): Response {
         if (name == "solver") return Response.json(JSONObject().put("name", name).put("lines", jsonArray(solver.log.tail(200))))
         val d = daemon(name) ?: return Response.error(404, "$name is not running")
@@ -885,30 +941,136 @@ class Dashboard(private val ctx: Context) {
     }
 
     /** The Paper server's settings in the Minecraft folder, for the module card's server dialog. */
-    private fun minecraftServer(): Response = minecraftApp()?.let {
-        Response.json(MinecraftCore.state(alpine.root, cfg.storageDir(it)).toJson())
-    } ?: Response.error(404, "Minecraft is not installed")
+    private fun minecraftServer(): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        val storageDir = cfg.storageDir(app)
+        return Response.json(minecraftServerJson(MinecraftCore.state(alpine.root, storageDir), storageDir))
+    }
 
     private fun minecraftServer(r: Request): Response {
         val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
         val body = r.json()
+        val storageDir = cfg.storageDir(app)
         return try {
             val patch = MinecraftCore.parsePatch(body)
             val state = MinecraftCore.apply(
                 alpine.root,
-                cfg.storageDir(app),
+                storageDir,
                 acceptEula = patch.acceptEula,
                 memoryMb = patch.memoryMb,
                 players = patch.players,
                 onlineMode = patch.onlineMode,
                 motd = patch.motd,
+                performanceProfile = patch.performanceProfile,
+                viewDistance = patch.viewDistance,
+                simulationDistance = patch.simulationDistance,
+                allowNether = patch.allowNether,
+                networkCompressionThreshold = patch.networkCompressionThreshold,
+                gcProfile = patch.gcProfile,
+                entityDensity = patch.entityDensity,
+                resourcePack = patch.resourcePack,
+                resourcePackSha1 = patch.resourcePackSha1,
+                requireResourcePack = patch.requireResourcePack,
+                resourcePackPrompt = patch.resourcePackPrompt,
             )
             // Settings apply on the next start, so the dialog offers to restart a running server.
             val running = patch.hasSettingsChange && app.serviceNames.mapNotNull(::daemon).any { it.state == Supervisor.State.RUNNING }
-            Response.json(state.toJson().put("restart", running))
+            Response.json(minecraftServerJson(state, storageDir).put("restart", running))
         } catch (e: IllegalArgumentException) {
             Response.error(400, e.message ?: "Invalid setting")
         }
+    }
+
+    /** The server dialog's payload: the saved state plus this phone's load estimate and plugins. */
+    private fun minecraftServerJson(state: MinecraftCore.State, storageDir: String?): JSONObject {
+        val lowRam = lowRamPhone()
+        return state.toJson()
+            .put("lowRamPhone", lowRam)
+            .put("load", MinecraftCore.loadJson(state, lowRam))
+            .put("plugins", jsonArray(MinecraftCore.listPlugins(alpine.root, storageDir).map { it.toJson() }))
+    }
+
+    private fun minecraftPlugin(r: Request): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        return try {
+            val (name, enabled) = MinecraftCore.parsePluginToggle(r.json())
+            val storageDir = cfg.storageDir(app)
+            val before = MinecraftCore.listPlugins(alpine.root, storageDir)
+                .firstOrNull { it.name == name.trim().removeSuffix(".disabled") }?.enabled
+            val plugin = MinecraftCore.togglePlugin(alpine.root, storageDir, name, enabled)
+            val plugins = MinecraftCore.listPlugins(alpine.root, storageDir)
+            // Plugins load on the next start, so a change on a running server needs a restart.
+            val changed = before != null && before != enabled
+            val running = app.serviceNames.mapNotNull(::daemon).any { it.state == Supervisor.State.RUNNING }
+            Response.json(JSONObject().put("plugin", plugin.toJson())
+                .put("plugins", jsonArray(plugins.map { it.toJson() }))
+                .put("restart", changed && running))
+        } catch (e: IllegalArgumentException) {
+            Response.error(400, e.message ?: "Invalid plugin")
+        }
+    }
+
+    /**
+     * Receives a `.jar` upload. [Request.body] refuses anything over 1 MB, so this reads the body
+     * as it arrives with [Request.bodyTo] into a cache file and hands that stream to the core.
+     */
+    private fun minecraftPluginUpload(r: Request): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        val storageDir = cfg.storageDir(app)
+        val name = try {
+            MinecraftCore.checkPluginName(r.query["name"].orEmpty())
+        } catch (e: IllegalArgumentException) {
+            return Response.error(400, e.message ?: "Bad plugin name")
+        }
+        val temp = File.createTempFile("minecraft-plugin-", ".upload", ctx.cacheDir)
+        return try {
+            // Refused on its declared length, before a single byte reaches the cache file.
+            MinecraftCore.checkPluginSize(r.length)
+            temp.outputStream().use { if (!r.bodyTo(it)) throw java.io.IOException("Upload interrupted") }
+            val plugin = temp.inputStream().use {
+                MinecraftCore.savePlugin(alpine.root, storageDir, name, it, r.length)
+            }
+            val plugins = MinecraftCore.listPlugins(alpine.root, storageDir)
+            // An added jar loads on the next start, so a running server needs a restart for it.
+            val running = app.serviceNames.mapNotNull(::daemon).any { it.state == Supervisor.State.RUNNING }
+            Response.json(JSONObject().put("plugin", plugin.toJson())
+                .put("plugins", jsonArray(plugins.map { it.toJson() }))
+                .put("restart", running))
+        } catch (e: IllegalArgumentException) {
+            Response.error(400, e.message ?: "Invalid plugin")
+        } catch (e: java.io.IOException) {
+            Response.error(400, e.message ?: "Upload failed")
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun minecraftPluginDelete(r: Request): Response {
+        val app = minecraftApp() ?: return Response.error(404, "Minecraft is not installed")
+        return try {
+            val name = MinecraftCore.parsePluginDelete(r.json())
+            val storageDir = cfg.storageDir(app)
+            val wasEnabled = MinecraftCore.listPlugins(alpine.root, storageDir)
+                .firstOrNull { it.name == name.trim().removeSuffix(".disabled") }?.enabled == true
+            val plugin = MinecraftCore.deletePlugin(alpine.root, storageDir, name)
+            val plugins = MinecraftCore.listPlugins(alpine.root, storageDir)
+            // Removing an enabled jar takes effect on the next start, like a toggle does.
+            val running = app.serviceNames.mapNotNull(::daemon).any { it.state == Supervisor.State.RUNNING }
+            Response.json(JSONObject().put("deleted", plugin.toJson())
+                .put("plugins", jsonArray(plugins.map { it.toJson() }))
+                .put("restart", wasEnabled && running))
+        } catch (e: IllegalArgumentException) {
+            Response.error(400, e.message ?: "Invalid plugin")
+        }
+    }
+
+    /** Total RAM as Android reports it, so it is asked for once instead of on every request. */
+    private var lowRam: Boolean? = null
+
+    private fun lowRamPhone(): Boolean = lowRam ?: run {
+        val memory = ActivityManager.MemoryInfo()
+        ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(memory)
+        MinecraftCore.isLowRamPhone(memory.totalMem / (1024L * 1024L)).also { lowRam = it }
     }
 
     /** Fetches PaperMC Fill v3 release versions on demand when opening the version picker. */
@@ -942,7 +1104,8 @@ class Dashboard(private val ctx: Context) {
         val app = apps.catalog.firstOrNull { it.id == id && it.connection != null && apps.isInstalled(it) }
             ?: return Response.error(404, "No module connection details")
         val connection = checkNotNull(app.connection)
-        val password = connection.password(alpine.root) ?: return Response.error(404, "Default credentials are unavailable")
+        val password = connection.password(alpine.root, apps.dataDir(app))
+            ?: return Response.error(404, "Default credentials are unavailable")
         return Response.json(JSONObject().put("port", app.port).put("username", connection.username).put("password", password),
             headers = mapOf("Cache-Control" to "no-store"))
     }
@@ -995,8 +1158,12 @@ class Dashboard(private val ctx: Context) {
             return Response.ok()
         }
         val app = apps.catalog.firstOrNull { it.id == id } ?: return Response.error(404, "no module $id")
-        if (Jobs.running && action in setOf("install", "update", "remove", "clear")) return Response.error(409, "another install is running")
+        if (Jobs.running && action in setOf("install", "update", "remove", "clear", "setup-login")) return Response.error(409, "another install is running")
         when (action) {
+            "dismiss-setup-notice" -> {
+                if (!apps.isInstalled(app)) return Response.error(409, "${app.name} isn't installed")
+                SetupNoticeCore.dismiss(apps.dataDir(app))
+            }
             "install" -> ServerService.install(ctx, app)
             "update" -> {
                 if (!apps.isInstalled(app)) return Response.error(409, "${app.name} isn't installed")
@@ -1005,6 +1172,7 @@ class Dashboard(private val ctx: Context) {
             "remove" -> r.json().let {
                 val library = it.optBoolean("deleteLibrary")
                 if (library && !LibraryDeleteCore.confirmed(it.optString(LibraryDeleteCore.FIELD))) return Response.error(400, LibraryDeleteCore.REFUSED)
+                forgetAppRoute(app.id)
                 ServerService.uninstall(ctx, app, it.optBoolean("deleteData") || library, library)
             }
             "clear" -> {
@@ -1014,6 +1182,7 @@ class Dashboard(private val ctx: Context) {
                 if (library && !LibraryDeleteCore.confirmed(body.optString(LibraryDeleteCore.FIELD))) return Response.error(400, LibraryDeleteCore.REFUSED)
                 ServerService.clearData(ctx, app, library)
             }
+            "setup-login" -> return setupAppLogin(app, r)
             "enable", "disable" -> {
                 cfg.setDisabled(app.id, action == "disable")
                 ServerService.restart(ctx)
@@ -1021,6 +1190,29 @@ class Dashboard(private val ctx: Context) {
             else -> return Response.error(400, "unknown action $action")
         }
         return Response.ok()
+    }
+
+    private fun setupAppLogin(app: AppDef, r: Request): Response {
+        if (!apps.isInstalled(app)) return Response.error(409, "${app.name} isn't installed")
+        if (cfg.isDisabled(app.id)) return Response.error(409, "Turn ${app.name} on first")
+        val body = try {
+            r.json()
+        } catch (_: Exception) {
+            return Response.error(400, "Invalid request body")
+        }
+        val username = if (body.isNull("username")) "" else body.optString("username")
+        val password = if (body.isNull("password")) "" else body.optString("password")
+        val confirm = if (!body.has("confirmPassword") || body.isNull("confirmPassword")) null else body.optString("confirmPassword")
+        val res = AppAuth.setupLogin(
+            apps = apps,
+            app = app,
+            username = username,
+            password = password,
+            confirmPassword = confirm,
+            onRestartFallback = { app.serviceNames.mapNotNull(::daemon).lastOrNull()?.restart() },
+        )
+        if (res.status == 200) domains.syncAuthGatesAsync(force = true)
+        return Response.json(res.body, res.status)
     }
 
     // --- moving apps between phones ----------------------------------------------------------
@@ -1104,9 +1296,22 @@ class Dashboard(private val ctx: Context) {
         .put("routes", cfg.tailscaleRoutes)
         .put("tags", cfg.tailscaleTags)
         .put("serve", cfg.tailscaleServe)
+        .put("appRoutes", appRoutesJson())
         .put("proxy", cfg.tailscaleProxy)
         .put("proxyPort", Tailscale.PROXY_PORT)
         .put("status", if (cfg.tailscaleEnabled) tailscale.status() else JSONObject().put("state", "Stopped"))
+
+    /** The saved per-app Serve/Funnel routes as {appId: mode}, for the settings dialog. */
+    private fun appRoutesJson(): JSONObject = JSONObject().apply {
+        TailscaleServeCore.parseRoutes(cfg.tailscaleAppRoutes).forEach { put(it.app, it.mode) }
+    }
+
+    /** Drops [app]'s saved route so no Serve/Funnel route lingers for a removed app. */
+    private fun forgetAppRoute(app: String) {
+        val saved = TailscaleServeCore.parseRoutes(cfg.tailscaleAppRoutes)
+        if (saved.none { it.app == app }) return
+        cfg.tailscaleAppRoutes = TailscaleServeCore.routesJson(saved.filter { it.app != app })
+    }
 
     private fun tailscaleRoute(r: Request, seg: List<String>): Response {
         if (r.method == "GET" && seg.isEmpty()) return Response.json(tailscaleJson())
@@ -1142,10 +1347,21 @@ class Dashboard(private val ctx: Context) {
             .map { if (it.startsWith("tag:")) it else "tag:$it" }
         val serve = body.optString("serve", cfg.tailscaleServe)
         if (serve !in setOf("off", "tailnet", "funnel")) return Response.error(400, "Unknown Serve mode")
+        // Per-app Serve/Funnel routes; a body without the key keeps what Settings already saved.
+        val appRoutes = if (body.has("appRoutes")) {
+            val (appRouteList, error) = TailscaleServeCore.validateAppRoutes(
+                body.optJSONObject("appRoutes") ?: JSONObject(),
+                apps.installed().associate { it.id to it.port },
+                TailscaleServeCore.parseRoutes(cfg.tailscaleAppRoutes),
+            )
+            if (error != null) return Response.error(400, error)
+            TailscaleServeCore.routesJson(appRouteList)
+        } else cfg.tailscaleAppRoutes
         cfg.tailscaleHostname = host
         cfg.tailscaleRoutes = routes.joinToString(",")
         cfg.tailscaleTags = tags.joinToString(",")
         cfg.tailscaleServe = serve
+        cfg.tailscaleAppRoutes = appRoutes
         if (body.has("exitNode")) cfg.tailscaleExitNode = body.optBoolean("exitNode")
         if (body.has("proxy")) cfg.tailscaleProxy = body.optBoolean("proxy")
         // An empty key keeps the saved one; "clearAuthKey" forgets it.
@@ -1293,6 +1509,12 @@ class Dashboard(private val ctx: Context) {
         return Response.ok()
     }
 
+    /** Synchronously applies custom-domain auth gates before services start. */
+    fun syncDomainsNow(): String? = domains.syncGatesNow()
+
+    /** Reconciles custom-domain auth gates in the background after login setup completes. */
+    fun syncDomainsAsync() = domains.syncAuthGatesAsync(force = true)
+
     private class Core(val id: String, val name: String, val description: String, val port: Int, val service: String)
 
     companion object {
@@ -1310,6 +1532,9 @@ class Dashboard(private val ctx: Context) {
                 }
             }
         }
+
+        /** The cookie that marks the in-app control panel as the phone itself; see [LoopbackTrustCore]. */
+        fun panelCookie(): String = LoopbackTrustCore.panelCookie()
 
         /** The private, non-exported phone settings screen is already trusted. */
         fun changePasswordFromPhone(ctx: Context, password: String) {

@@ -30,7 +30,8 @@ nothing) unless it is the key the person typed, and keeps the key. The link is p
 this is what stops a device in the middle from pairing in the phone's place and then sending
 its own actions.
 
-Wrong codes are rate limited (5 per minute per address). The token is stored by the desktop
+Wrong codes are rate limited (5 per minute per address; IPv6 clients count per /64). A code is also
+invalidated after 10 wrong guesses in total, from any addresses; the phone then needs a new one. The token is stored by the desktop
 app in its config file (`~/.config/homedroid-desktop/config.json`, or `%APPDATA%\Homedroid\
 desktop.json`), and on the phone only as a SHA-256 hash. Paired computers are listed and
 can be removed on the phone; a removed computer's requests get 401 and it shows "Pair again".
@@ -141,7 +142,9 @@ POST /desktop/v1/ack {"id": "a-17", "ok": true}  or  {"id": "a-17", "ok": false,
 ```
 
 Actions not acknowledged within 10 s show as failed on the deck. When the events request
-drops, the desktop app reconnects with backoff (1 s, 2 s, 5 s, then every 10 s).
+drops, the desktop app reconnects with backoff (1 s, 2 s, 5 s, then every 10 s). A new events request
+replaces an older one from the same computer, so a restarted desktop app is not locked out by
+a half-open stream the phone has not noticed yet.
 
 ### Action objects
 

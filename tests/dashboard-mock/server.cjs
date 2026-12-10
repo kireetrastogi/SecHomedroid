@@ -13,6 +13,11 @@ const X = require('./extras.cjs');
 const S = require('./direct-share.cjs');
 const CSP = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.wav': 'audio/wav', '.webm': 'video/webm'};
+// Direct links: a dashboard menu is also served on its own path (mirrors DirectLinksCore.kt).
+// "mcp" is left out because /mcp belongs to MCP clients, not to a dashboard page.
+const TAB_PATHS = ['overview', 'modules', 'deploys', 'mail', 'files', 'databases', 'documents', 'network', 'wol',
+  'domains', 'request-logs', 'ddns', 'firewall', 'repeater', 'camera', 'cameras', 'cluster', 'desktop', 'battery', 'ai', 'ssh', 'settings'];
+const isTabPath = pathname => TAB_PATHS.includes(pathname.replace(/\/$/, '').slice(1));
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
 const need = (value, message = 'Not found') => value || fail(404, message);
 const ok = {ok: true};
@@ -125,6 +130,12 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     }
     send(res, ok);
   }
+  /** Persists {appId: mode} as Tailscale.kt validates it: known apps only, 8443/10000 for Funnel. */
+  function saveTailscaleAppRoutes(p, appRoutes) {
+    const {routes, error} = F.saveAppRoutes(p, appRoutes);
+    if (error) fail(400, error);
+    p.tailscale.appRoutes = routes;
+  }
   function moduleAction(p, id, action, b) {
     if (action === 'move') {
       const source = phoneById(b.from), from = need(source.apps.find(a => a.def.id === id && a.installed)), to = need(p.apps.find(a => a.def.id === id));
@@ -134,7 +145,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     if (core || ['ai', 'camera', 'wol', 'battery', 'solver', 'network'].includes(id)) {
       if (!['enable', 'disable'].includes(action)) fail(400, 'Built-in modules can only be enabled or disabled');
       const on = action === 'enable';
-      if (core) { p.core[id] = on; if (id === 'tailscale') Object.assign(p.tailscale, b); if (id === 'tunnel' && b.token) p.tunnelToken = b.token; }
+      if (core) { p.core[id] = on; if (id === 'tailscale') { const {appRoutes, ...safe} = b; Object.assign(p.tailscale, safe); if (appRoutes) saveTailscaleAppRoutes(p, appRoutes); } if (id === 'tunnel' && b.token) p.tunnelToken = b.token; }
       else if (id === 'camera') p.cameraEnabled = on;
       else if (id === 'wol') p.wolEnabled = on;
       else if (id === 'battery') p.batteryGuard.enabled = on;
@@ -144,6 +155,34 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     }
     const a = need(p.apps.find(x => x.def.id === id), 'No such module');
     if (action === 'enable' || action === 'disable') { a.enabled = action === 'enable'; return ok; }
+    if (action === 'dismiss-setup-notice') {
+      if (!a.installed) fail(409, `${a.def.name} isn't installed`);
+      a.setupNoticeDismissed = true;
+      return ok;
+    }
+    if (action === 'setup-login') {
+      if (!a.def.authSetup) fail(400, `${a.def.name} does not support dashboard login setup`);
+      if (!a.installed) fail(409, `${a.def.name} isn't installed`);
+      if (!a.enabled) fail(409, `Turn ${a.def.name} on first`);
+      if (p.job.running) fail(409, 'another install is running');
+      if (!a.loginPending) fail(409, `${a.def.name} login is already configured`);
+      const rawUsername = b.username == null ? '' : String(b.username);
+      if (/[\u0000-\u001f\u007f]/.test(rawUsername)) fail(400, 'Username contains invalid control characters');
+      const username = rawUsername.trim();
+      const password = b.password == null ? '' : String(b.password);
+      const confirm = b.confirmPassword == null ? null : String(b.confirmPassword);
+      if (!username) fail(400, 'Enter a username');
+      if (username.length > 64) fail(400, 'Username must be 64 characters or fewer');
+      if (!password) fail(400, 'Enter a password');
+      if (password.length < 8) fail(400, 'Use a password of at least 8 characters');
+      if (password.length > 128) fail(400, 'Password must be 128 characters or fewer');
+      if (/[\u0000-\u001f\u007f]/.test(password)) fail(400, 'Password contains invalid control characters');
+      if (confirm !== null && password !== confirm) fail(400, 'Passwords do not match');
+      a.loginPending = false;
+      a.notice = `Admin account created; ${a.def.name} is now reachable on your network.`;
+      F.serviceNames(a.def).forEach(n => F.bump(p, n));
+      return {ok: true, configured: true, exposedToLan: true, ready: true};
+    }
     if (!['install', 'update', 'remove', 'clear'].includes(action)) fail(404, 'Unknown module action');
     if (['update', 'clear'].includes(action) && !a.installed) fail(409, `${a.def.name} isn't installed`);
     // As LibraryDeleteCore: deleting a library takes the typed word too.
@@ -153,6 +192,11 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     const verb = {install: 'Installing', update: 'Updating', remove: 'Removing', clear: 'Clearing'}[action];
     return job(p, `${verb} ${a.def.name}`, () => {
       a.installed = action !== 'remove'; if (action === 'install') a.enabled = true;
+      if (action === 'install' || action === 'clear' || (action === 'remove' && b.deleteData)) {
+        a.loginPending = Boolean(a.def.authSetup);
+        a.notice = null;
+        a.setupNoticeDismissed = false;
+      }
       if (action === 'update') {
         a.updatedAt = Date.now();
         const ver = a.update?.availableVersion || a.update?.installedVersion || 'latest';
@@ -161,6 +205,8 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
         a.update = {status: 'current', installedVersion: 'latest', availableVersion: 'latest', error: null, checkedAt: Math.floor(Date.now() / 1000)};
       } else if (action === 'remove') {
         a.update = null;
+        // No saved Serve/Funnel route may linger for a removed app.
+        if (p.tailscale.appRoutes) delete p.tailscale.appRoutes[id];
       }
       F.serviceNames(a.def).forEach(n => F.bump(p, n));
     });
@@ -183,10 +229,12 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     return Buffer.from(`# ${file.name}\nHomedroid mock file. Uploads preserve their actual contents in memory.\n`);
   }
   function fileType(name) { return /\.(jpg|png)$/i.test(name) ? 'image/png' : /\.(mp4|webm)$/i.test(name) ? 'video/webm' : /\.wav$/i.test(name) ? 'audio/wav' : 'text/plain; charset=utf-8'; }
+  const visibleFileRoots = p => p.files.filter(root => p.apps.find(a => a.def.id === root.id)?.installed ?? true);
   function filesRoute(p, s, method, b, raw, req, res, url) {
-    if (!s.length && method === 'GET') return send(res, p.files.map(({tree, ...r}) => r));
+    const roots = visibleFileRoots(p);
+    if (!s.length && method === 'GET') return send(res, roots.map(({tree, ...r}) => r));
     if (s[0] === 'transfers' && method === 'GET') return send(res, p.transfers);
-    const root = need(p.files.find(x => x.id === s[0]), 'No such location'), rel = url.searchParams.get('path') || '';
+    const root = need(roots.find(x => x.id === s[0]), 'No such location'), rel = url.searchParams.get('path') || '';
     if (rel.split('/').some(x => x === '..' || x === '.')) fail(403, 'Outside this location');
     const f = F.walk(root, rel), action = s[1];
     if (method === 'GET' && !action) {
@@ -221,7 +269,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     }
     if (method === 'DELETE' && !action) { need(f); const src = parent(root, rel); src.dir.children = src.dir.children.filter(x => x !== f); return send(res, ok); }
     if (method === 'POST' && action === 'fetch') {
-      const from = phoneById(b.from), sourceRoot = need(from.files.find(r => r.id === b.root)), source = need(F.walk(sourceRoot, b.path));
+      const from = phoneById(b.from), sourceRoot = need(visibleFileRoots(from).find(r => r.id === b.root)), source = need(F.walk(sourceRoot, b.path));
       if (f) fail(409, 'Destination already exists');
       const dest = parent(root, rel, true), transfer = {id: String(p.nextTransfer++), name: dest.name, state: 'running', done: 0, total: F.treeSize(source), move: !!b.move, error: null};
       p.transfers.push(transfer);
@@ -404,7 +452,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
     }
     if (!url.pathname.startsWith('/api/')) {
       if (method !== 'GET') fail(404, 'Not found');
-      const rel = ['/', '/index.html', '/dashboard.html'].includes(url.pathname) ? 'dashboard.html' : decodeURIComponent(url.pathname.slice(1));
+      const rel = ['/', '/index.html', '/dashboard.html'].includes(url.pathname) || isTabPath(url.pathname) ? 'dashboard.html' : decodeURIComponent(url.pathname.slice(1));
       const moduleIcon = /^module-icons\/[a-z0-9-]+\.png$/.test(rel);
       if (rel !== 'dashboard.html' && rel !== 'favicon.svg' && !moduleIcon && !/^(vendor|guides)\/[\w.-]+$/.test(rel)) fail(404, 'Not found');
       const filename = path.join(F.ASSETS, rel); if (!fs.existsSync(filename)) fail(404, 'Not found');
@@ -606,7 +654,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
         else if (action === 'cluster/discover') { cluster.discovering = true; later(() => { cluster.discovering = false; cluster.discovered = [{id: 'new-phone', name: 'Kitchen phone', address: '192.168.1.52', port: 8801, member: cluster.members.some(m => m.id === 'new-phone')}]; }); }
         else if (action === 'cluster/pair') {
           if (!b.address?.trim()) fail(400, 'Enter the other phone’s address');
-          const outgoing = cluster.outgoing = {name: 'Kitchen phone', state: 'waiting', code: '482916'};
+          const outgoing = cluster.outgoing = {name: 'Kitchen phone', state: 'waiting', code: '4829163057'};
           later(() => { if (cluster.outgoing !== outgoing) return; outgoing.state = 'approved'; if (!cluster.members.some(m => m.id === 'new-phone')) cluster.members.push(F.createPhone({id: 'new-phone', name: 'Kitchen phone', model: 'Google Pixel 6', ips: ['192.168.1.52'], variant: 'member'})); }, delayMs * 3);
         } else if (action === 'cluster/pair/cancel') cluster.outgoing = null;
         else if (action === 'cluster/leave') cluster.members = [];
@@ -615,6 +663,13 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
         else return unknown(req, res);
         return send(res, ok);
       }
+    }
+    if (method === 'GET' && action === 'diagnostics') {
+      const t = new Date(), pad = n => String(n).padStart(2, '0');
+      const name = `homedroid-diagnostics-${t.getUTCFullYear()}${pad(t.getUTCMonth() + 1)}${pad(t.getUTCDate())}-${pad(t.getUTCHours())}${pad(t.getUTCMinutes())}${pad(t.getUTCSeconds())}.txt`;
+      const body = Buffer.from(F.diagnostics(p, t));
+      res.writeHead(200, {'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store', 'Content-Length': body.length});
+      return res.end(body);
     }
     if (method === 'GET') {
       const views = {status: F.status, overview: p => ({status: F.status(p), modules: F.modules(p), deploys: F.deploys(p), services: F.services(p)}), settings: F.settings, modules: F.modules, job: F.job, services: F.services, deploys: F.deploys, update: F.updateJson, tailscale: F.tailscaleJson};
@@ -675,9 +730,97 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
       if (b.players != null) m.players = b.players;
       if (b.onlineMode != null) m.onlineMode = b.onlineMode;
       if (cleanMotd !== undefined) m.motd = cleanMotd;
-      const hasSettingsChange = b.memoryMb != null || b.players != null || b.onlineMode != null || b.motd !== undefined;
+      // The optimization knobs, the resource pack and the profile, as MinecraftCore.parsePatch/apply.
+      const whole = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+      if (b.performanceProfile != null && !['low-ram', 'balanced', 'custom'].includes(b.performanceProfile)) fail(400, 'The performance profile must be low-ram, balanced or custom');
+      if (b.viewDistance != null && !whole(b.viewDistance, 2, 10)) fail(400, 'View distance must be between 2 and 10');
+      if (b.simulationDistance != null && !whole(b.simulationDistance, 2, 8)) fail(400, 'Simulation distance must be between 2 and 8');
+      if (b.allowNether != null && typeof b.allowNether !== 'boolean') fail(400, 'allowNether must be true or false');
+      if (b.networkCompressionThreshold != null && !(b.networkCompressionThreshold === -1 || whole(b.networkCompressionThreshold, 64, 1024))) fail(400, 'Network compression must be -1 or between 64 and 1024');
+      if (b.gcProfile != null && !['default', 'low-ram-g1gc'].includes(b.gcProfile)) fail(400, 'The GC profile must be default or low-ram-g1gc');
+      if (b.entityDensity != null && !['minimal', 'reduced', 'default'].includes(b.entityDensity)) fail(400, 'Entity density must be minimal, reduced or default');
+      if (b.requireResourcePack != null && typeof b.requireResourcePack !== 'boolean') fail(400, 'requireResourcePack must be true or false');
+      let cleanPack, cleanSha1, cleanPrompt;
+      if (b.resourcePack !== undefined) {
+        cleanPack = b.resourcePack === null ? '' : String(b.resourcePack).trim();
+        if (cleanPack && (!/^https?:\/\//.test(cleanPack) || cleanPack.length > 512 || /[\x00-\x1f\x7f]/.test(cleanPack))) fail(400, 'The resource pack link must start with http:// or https:// and be 512 characters or fewer');
+      }
+      if (b.resourcePackSha1 !== undefined) {
+        cleanSha1 = b.resourcePackSha1 === null ? '' : String(b.resourcePackSha1).trim().toLowerCase();
+        if (cleanSha1 && !/^[0-9a-f]{40}$/.test(cleanSha1)) fail(400, 'The resource pack SHA-1 must be 40 lowercase hex characters');
+      }
+      if (b.resourcePackPrompt !== undefined) {
+        cleanPrompt = b.resourcePackPrompt === null ? '' : String(b.resourcePackPrompt).replace(/[\r\n]+/g, ' ').trim();
+        if (cleanPrompt.length > 120) fail(400, 'The resource pack prompt must be 120 characters or fewer');
+      }
+      const knobs = ['viewDistance', 'simulationDistance', 'allowNether', 'networkCompressionThreshold', 'gcProfile', 'entityDensity'];
+      if (b.performanceProfile != null) m.performanceProfile = b.performanceProfile;
+      for (const k of knobs) if (b[k] != null) m[k] = b[k];
+      // A preset fills every optimization field this call did not spell out (contract E step 2).
+      const preset = F.MINECRAFT_PRESETS[m.performanceProfile];
+      if (preset && b.performanceProfile != null) for (const k of knobs) if (b[k] == null) m[k] = preset[k];
+      // Individual posts recompute the stored profile by matching the resulting values (step 6).
+      if (b.performanceProfile == null && knobs.some(k => b[k] != null)) {
+        const match = Object.entries(F.MINECRAFT_PRESETS).find(([, v]) => knobs.every(k => m[k] === v[k]));
+        m.performanceProfile = match ? match[0] : 'custom';
+      }
+      // Clearing the pack also clears its checksum and prompt, like removing the lines from server.properties.
+      if (b.resourcePack !== undefined) {
+        m.resourcePack = cleanPack;
+        if (!cleanPack) { m.resourcePackSha1 = ''; m.resourcePackPrompt = ''; }
+      }
+      if (b.resourcePackSha1 !== undefined) m.resourcePackSha1 = cleanSha1;
+      if (b.resourcePackPrompt !== undefined) m.resourcePackPrompt = cleanPrompt;
+      if (b.requireResourcePack != null) m.requireResourcePack = b.requireResourcePack;
+      const hasSettingsChange = b.memoryMb != null || b.players != null || b.onlineMode != null || b.motd !== undefined
+        || b.performanceProfile != null || knobs.some(k => b[k] != null)
+        || b.resourcePack !== undefined || b.resourcePackSha1 !== undefined || b.resourcePackPrompt !== undefined || b.requireResourcePack != null;
       const d = F.daemon(p, 'minecraft');
       return send(res, {...F.minecraftServer(p), restart: !!(hasSettingsChange && d && d.state === 'running')});
+    }
+    // Plugins in the Minecraft folder: .jar files are enabled, .jar.disabled files are not.
+    if (s[0] === 'modules' && s[1] === 'minecraft' && s[2] === 'plugin' && s.length === 3 && method === 'POST') {
+      need(p.apps.find(a => a.def.id === 'minecraft' && a.installed), 'Minecraft is not installed');
+      if (typeof b.name !== 'string') fail(400, 'name must be text');
+      if (typeof b.enabled !== 'boolean') fail(400, 'enabled must be true or false');
+      const name = b.name.trim().replace(/\.disabled$/, '');
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.jar$/.test(name)) fail(400, 'Plugin name must be a .jar file name');
+      const plugins = p.minecraft.plugins ||= [];
+      const found = plugins.find(pl => pl.name === name);
+      if (!found) fail(400, `Plugin not found: ${name}`);
+      const changed = found.enabled !== b.enabled;
+      found.enabled = b.enabled;
+      // Plugins load on the next start, so only a real change on a running server needs a restart.
+      const d = F.daemon(p, 'minecraft');
+      return send(res, {plugin: {...found}, plugins: plugins.map(pl => ({...pl})), restart: !!(changed && d && d.state === 'running')});
+    }
+    // A .jar upload arrives as raw bytes; the form names it in the query string.
+    if (s[0] === 'modules' && s[1] === 'minecraft' && s[2] === 'plugin' && s[3] === 'upload' && method === 'POST') {
+      need(p.apps.find(a => a.def.id === 'minecraft' && a.installed), 'Minecraft is not installed');
+      const name = (url.searchParams.get('name') || '').trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.jar$/.test(name)) fail(400, 'Plugin name must be a .jar file name');
+      if (raw.length > 64 * 1024 * 1024) fail(400, 'Plugins must be 64 MB or smaller');
+      // Every jar is a ZIP, so a real upload starts with "PK\u0003\u0004".
+      if (raw.length < 4 || raw.subarray(0, 4).toString('latin1') !== 'PK\u0003\u0004') fail(400, "That file isn't a plugin .jar");
+      const plugins = p.minecraft.plugins ||= [];
+      const entry = {name, enabled: true, sizeBytes: raw.length};
+      const at = plugins.findIndex(pl => pl.name === name);
+      if (at >= 0) plugins[at] = entry; else plugins.push(entry);
+      const d = F.daemon(p, 'minecraft');
+      return send(res, {plugin: {...entry}, plugins: plugins.map(pl => ({...pl})), restart: !!(d && d.state === 'running')});
+    }
+    // Removing a .jar: the name is validated like MinecraftCore.deletePlugin validates it.
+    if (s[0] === 'modules' && s[1] === 'minecraft' && s[2] === 'plugin' && s[3] === 'delete' && method === 'POST') {
+      need(p.apps.find(a => a.def.id === 'minecraft' && a.installed), 'Minecraft is not installed');
+      if (typeof b.name !== 'string' || !b.name.trim()) fail(400, 'name must be text');
+      const jar = b.name.trim().replace(/\.disabled$/, '');
+      if (/[\\/]/.test(jar) || jar.includes('..') || !/^[A-Za-z0-9][A-Za-z0-9._-]*\.jar$/.test(jar)) fail(400, 'Plugin name must be a .jar file name');
+      const plugins = p.minecraft.plugins ||= [];
+      const at = plugins.findIndex(pl => pl.name === jar);
+      if (at < 0) fail(400, `Plugin not found: ${jar}`);
+      const [deleted] = plugins.splice(at, 1);
+      const d = F.daemon(p, 'minecraft');
+      return send(res, {deleted: {...deleted}, plugins: plugins.map(pl => ({...pl})), restart: !!(deleted.enabled && d && d.state === 'running')});
     }
     if (s[0] === 'modules' && s[1] === 'minecraft' && s[2] === 'versions' && method === 'GET') {
       need(p.apps.find(a => a.def.id === 'minecraft' && a.installed), 'Minecraft is not installed');
@@ -754,7 +897,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800} =
       }
     }
     if (s[0] === 'tailscale' && method === 'POST') {
-      if (s.length === 1) { const {authKey, clearAuthKey, ...safe} = b; Object.assign(p.tailscale, safe); if (authKey) p.tailscale.hasAuthKey = true; if (clearAuthKey) p.tailscale.hasAuthKey = false; }
+      if (s.length === 1) { const {authKey, clearAuthKey, appRoutes, ...safe} = b; Object.assign(p.tailscale, safe); if (authKey) p.tailscale.hasAuthKey = true; if (clearAuthKey) p.tailscale.hasAuthKey = false; if (appRoutes) saveTailscaleAppRoutes(p, appRoutes); }
       else if (s[1] === 'login') p.tailscale.loggedOut = false;
       else if (s[1] === 'logout') p.tailscale.loggedOut = true;
       else return unknown(req, res); return send(res, ok);

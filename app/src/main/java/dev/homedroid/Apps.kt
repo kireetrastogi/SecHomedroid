@@ -8,9 +8,9 @@ import java.io.File
 /**
  * One process of a multi-service app. It runs in the pulled [image] (a key of
  * [AppDef.images]) or, without one, in Alpine. [run] replaces the image's own command;
- * [args] are appended to it. [binds] map "@data/<dir>" (kept in files/appdata/<app>/<dir>) or
- * "@storage" (the app's data location) onto guest paths. Env values may use {{secret}}, a
- * random per-app password.
+ * [args] are appended to it. [binds] map "@data/<dir>" (kept in files/appdata/<app>/<dir>),
+ * "@storage" (the app's data location), or "@helpers" (Homedroid helper scripts) onto guest
+ * paths. Env values may use {{secret}}, a random per-app password.
  */
 class ServiceDef(
     val name: String,
@@ -31,6 +31,12 @@ class ServiceDef(
  * alone, never holding the dashboard password (see [GateCore.decide]); except under [closed].
  */
 class GateSpec(val internalPort: Int, val open: List<String> = emptyList(), val appAuth: Boolean = false, val closed: List<String> = emptyList())
+
+/** Declarative first-run login protection/setup driver for an app, e.g. "audiobookshelf". */
+class AuthSetupSpec(
+    val kind: String,
+    val dataDir: String = "",
+)
 
 /** How an app's updates are detected: "apk", "oci", "stamp", "pypi", or "manual". */
 class UpdateSpec(
@@ -80,8 +86,11 @@ class AppDef(
     val multicast: Boolean = false,
     /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
     val gate: GateSpec? = null,
+    val authSetup: AuthSetupSpec? = null,
     /** Connection credentials for services without their own web UI. */
     val connection: ModuleConnection? = null,
+    /** The first-run wizard makes the first visitor the admin: show a dismissible "finish setup" notice. */
+    val setupNotice: Boolean = false,
 ) {
     /** Supervisor names of this app's processes. */
     val serviceNames get() = if (services.isEmpty()) listOf(id) else services.map { "$id-${it.name}" }
@@ -184,11 +193,23 @@ class Apps(ctx: Context, private val paths: Paths) {
                         require(closed.all { it.startsWith("/") }) { "${o.getString("id")}: gate.closed paths start with /" }
                         GateSpec(internal, open, g.optBoolean("appAuth", false), closed)
                     },
+                    authSetup = authSetupSpec(o.optJSONObject("authSetup")),
+                    setupNotice = o.optBoolean("setupNotice", false),
                     connection = o.optJSONObject("connection")?.let { connection ->
                         ModuleConnection(connection.getString("username"), connection.getString("passwordFile"))
                     },
                 )
             }
+        }
+
+        private fun authSetupSpec(o: JSONObject?): AuthSetupSpec? {
+            if (o == null) return null
+            val kind = o.optString("kind").trim()
+            if (kind.isEmpty()) return null
+            return AuthSetupSpec(
+                kind = kind,
+                dataDir = o.optString("dataDir").trim().trim('/'),
+            )
         }
 
         private fun updateSpec(o: JSONObject?, images: Map<String, String>): UpdateSpec {

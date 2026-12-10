@@ -39,11 +39,11 @@ android {
     defaultConfig {
         // Hardware checks can run beside the release install without replacing its data.
         applicationId = if (providers.gradleProperty("cameraTest").orNull == "true") "dev.homedroid.cameratest" else "dev.homedroid"
-        minSdk = 28
+        minSdk = 26
         targetSdk = 36
-        // Reserve ten Android version codes per release (1.0.0 = 10000, 0.9.9 = 9090).
-        versionCode = 10000
-        versionName = "1.0.0"
+        // Reserve ten Android version codes per release (1.2.0 = 12000, 0.9.9 = 9090).
+        versionCode = 12000
+        versionName = "1.2.0"
         testInstrumentationRunner = "dev.homedroid.CameraHardwareTest"
     }
 

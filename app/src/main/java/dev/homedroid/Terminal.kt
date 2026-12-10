@@ -39,11 +39,11 @@ object Terminal {
         for (p in from until from + tries) {
             if (p in avoid) continue
             val free = runCatching {
-                java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress(LOOPBACK_V4, p)) }
+                java.net.ServerSocket().use { it.reuseAddress = true; it.bind(InetSocketAddress(NetworkCore.LOOPBACK_V4, p)) }
             }.isSuccess
             if (free) return p
         }
-        return java.net.ServerSocket(0, 1, LOOPBACK_V4).use { it.localPort }
+        return java.net.ServerSocket(0, 1, NetworkCore.LOOPBACK_V4).use { it.localPort }
     }
 
     /** Proves to sshd that a terminal connection comes from this app, not another one on the phone. */

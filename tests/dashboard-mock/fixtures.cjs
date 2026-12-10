@@ -75,12 +75,13 @@ function fileRoots(variant) {
   const models = d('', variant === 'self' ? [f('qwen2.5-1.5b-instruct-q4_k_m.gguf', 1117320736, 15)] : [], 15);
   const roots = [
     {id: 'media', label: 'Media library (Jellyfin, qBittorrent)', free: 98_311_221_248, total: 238_370_684_928, tree: media},
+    {id: 'audiobookshelf', label: 'Audiobook library (Audiobookshelf)', free: 98_311_221_248, total: 238_370_684_928,
+      tree: d('', [d('Audiobooks'), d('Podcasts')])},
     {id: 'home', label: 'Home (SSH, web hosting in www)', free: 98_311_221_248, total: 238_370_684_928, tree: home},
     {id: 'aimodels', label: 'AI models', free: 98_311_221_248, total: 238_370_684_928, tree: models},
     {id: 'phone', label: 'Phone storage', free: 98_311_221_248, total: 238_370_684_928, tree: phone},
   ];
-  if (variant !== 'self') roots.splice(2, 1); // members have AI off
-  return roots;
+  return variant === 'self' ? roots : roots.filter(root => root.id !== 'aimodels');
 }
 
 /** The node at [rel] in [root]'s tree, or null; with [parent], its folder and name instead. */
@@ -120,11 +121,15 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
     core: {ssh: true, web: true, tunnel: false, tailscale: self},
     tunnelToken: '',
     tailscale: {hostname: id === 'self' ? 'homedroid' : name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), hasAuthKey: false, exitNode: false,
-      routes: '', tags: '', serve: 'tailnet', proxy: false},
+      routes: '', tags: '', serve: 'tailnet', proxy: false,
+      // One saved app route on the phone serving the dashboard, so the card and dialog show one.
+      appRoutes: self ? {jellyfin: 'tailnet'} : {}},
     apps: apps.map(a => ({
       def: a,
       installed: self ? ['jellyfin', 'qbittorrent', 'adguard', 'homeassistant', 'minecraft'].includes(a.id) : a.id === 'adguard',
       enabled: true,
+      loginPending: Boolean(a.authSetup),
+      notice: null,
       storageDir: a.storage?.label === 'Media library' && self ? '/storage/7A1B-22F0/Homedroid/Media' : null,
       update: !self ? (a.id === 'adguard' ? {status: 'current', installedVersion: '0.107.56-r0', availableVersion: '0.107.56-r0', error: null, checkedAt: Math.floor(now() / 1000) - 300} : null)
         : a.id === 'jellyfin' ? {status: 'outdated', installedVersion: '10.10.6-r0', availableVersion: '10.10.7-r0', error: null, checkedAt: Math.floor(now() / 1000) - 300}
@@ -134,7 +139,11 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
         : null,
     })),
     // The Paper server's settings and runtime version, matching MinecraftCore.
-    minecraft: {eula: false, memoryMb: 1024, players: 5, onlineMode: true, motd: '', version: '26.3-273', javaMajor: 25, hasWorld: false},
+    minecraft: {eula: false, memoryMb: 1024, players: 5, onlineMode: true, motd: '', version: '26.3-273', javaMajor: 25, hasWorld: false,
+      performanceProfile: 'balanced', viewDistance: 6, simulationDistance: 4, allowNether: true,
+      networkCompressionThreshold: 256, gcProfile: 'default', entityDensity: 'default',
+      resourcePack: '', resourcePackSha1: '', requireResourcePack: false, resourcePackPrompt: '',
+      plugins: [{name: 'EssentialsX.jar', enabled: true, sizeBytes: 2048}, {name: 'WorldEdit.jar', enabled: false, sizeBytes: 1024}]},
     updateChecking: false,
     // Per-service runtime state: {state, restarts, startingUntil}
     svc: {},
@@ -309,12 +318,46 @@ function paperJavaForVersion(v) {
   return 17;
 }
 
-/** The Paper server's settings, the shape MinecraftCore.State.toJson returns. */
-function minecraftServer(p) {
+/** The optimization values each preset writes (MinecraftCore.presetValues). */
+const MINECRAFT_PRESETS = {
+  'low-ram': {viewDistance: 4, simulationDistance: 3, allowNether: false, networkCompressionThreshold: 512, gcProfile: 'low-ram-g1gc', entityDensity: 'reduced'},
+  balanced: {viewDistance: 6, simulationDistance: 4, allowNether: true, networkCompressionThreshold: 256, gcProfile: 'default', entityDensity: 'default'},
+};
+
+/** Mirrors MinecraftCore.estimateLoad: the same numbers the dashboard meter uses. */
+function minecraftLoad(m, lowRamPhone = true) {
+  const memoryMb = m.memoryMb, viewDistance = m.viewDistance, simulationDistance = m.simulationDistance;
+  const score = (viewDistance <= 3 ? 0 : viewDistance <= 5 ? 1 : viewDistance <= 7 ? 2 : 3)
+    + (simulationDistance <= 3 ? 0 : simulationDistance <= 5 ? 1 : 2)
+    + (m.entityDensity === 'minimal' ? 0 : m.entityDensity === 'reduced' ? 1 : 2)
+    + (m.allowNether ? 1 : 0) + (m.players <= 5 ? 0 : m.players <= 12 ? 1 : 2)
+    + (m.networkCompressionThreshold === -1 ? 1 : 0);
+  const tips = [];
+  if (lowRamPhone) {
+    if (memoryMb > 1280) tips.push('memory');
+    if (m.allowNether) tips.push('nether');
+    if (viewDistance > 5) tips.push('viewDistance');
+  }
+  return {estimatedMb: memoryMb + 256, cpuTier: score >= 7 ? 'high' : score >= 4 ? 'medium' : 'low', tips};
+}
+
+/** The Paper server's settings, the plain MinecraftCore.State.toJson shape used by the modules poll. */
+function minecraftState(p) {
   const m = p.minecraft;
   return {eula: m.eula, version: m.version, javaMajor: m.javaMajor, hasWorld: !!m.hasWorld,
     memoryMb: m.memoryMb, players: m.players, onlineMode: m.onlineMode,
-    motd: m.motd || null, memoryMin: 512, memoryMax: 2048};
+    motd: m.motd || null, memoryMin: 512, memoryMax: 2048,
+    performanceProfile: m.performanceProfile, viewDistance: m.viewDistance, simulationDistance: m.simulationDistance,
+    allowNether: m.allowNether, networkCompressionThreshold: m.networkCompressionThreshold,
+    gcProfile: m.gcProfile, entityDensity: m.entityDensity,
+    resourcePack: m.resourcePack || null, resourcePackSha1: m.resourcePackSha1 || null,
+    requireResourcePack: !!m.requireResourcePack, resourcePackPrompt: m.resourcePackPrompt || null};
+}
+
+/** GET /api/modules/minecraft/server: the state plus the load estimate and the plugins. */
+function minecraftServer(p) {
+  return {...minecraftState(p), lowRamPhone: true, load: minecraftLoad(p.minecraft, true),
+    plugins: (p.minecraft.plugins || []).map(pl => ({...pl}))};
 }
 
 function minecraftVersions(p) {
@@ -326,11 +369,60 @@ function minecraftVersions(p) {
 function tailscaleJson(p) {
   const t = p.tailscale;
   return {enabled: p.core.tailscale, hostname: t.hostname, hasAuthKey: t.hasAuthKey, exitNode: t.exitNode, routes: t.routes, tags: t.tags,
-    serve: t.serve, proxy: t.proxy, proxyPort: 1055,
+    serve: t.serve, appRoutes: {...(t.appRoutes || {})}, proxy: t.proxy, proxyPort: 1055,
     status: !p.core.tailscale ? {state: 'Stopped'} : t.loggedOut
       ? {error: null, state: 'NeedsLogin', authUrl: 'https://login.tailscale.com/a/1a2b3c4d5e6f', ips: [], dnsName: '', tailnet: '', peers: 0, peersOnline: 0, version: '1.90.4'}
       : {error: null, state: 'Running', authUrl: '', ips: ['100.101.102.103', 'fd7a:115c:a1e0::6a01:6667'], dnsName: `${t.hostname}.tail1234.ts.net.`.replace(/\.$/, ''),
-        tailnet: 'you@example.com', peers: 5, peersOnline: 3, version: '1.90.4', ...(t.serve !== 'off' ? {serveUrl: `https://${t.hostname}.tail1234.ts.net`} : {})}};
+        tailnet: 'you@example.com', peers: 5, peersOnline: 3, version: '1.90.4', ...(t.serve !== 'off' ? {serveUrl: `https://${t.hostname}.tail1234.ts.net`} : {}),
+        ...tailscaleServeRoutes(p)}};
+}
+
+/** Public Funnel listen ports the tailnet allows, in the order Homedroid prefers them. */
+const FUNNEL_PORTS = [8443, 10000];
+
+/**
+ * The Serve/Funnel routes TailscaleServeCore would apply for this phone: every saved app route
+ * on an installed app, a tailnet route on the app's own port, a Funnel route on 8443 or 10000.
+ * Funnel ports are handed out by app id, so an unchanged set keeps its addresses.
+ */
+function tailscaleServeRoutes(p) {
+  const saved = p.tailscale.appRoutes || {};
+  const wanted = p.apps.filter(a => a.installed && a.def.port > 0 && ['tailnet', 'funnel'].includes(saved[a.def.id]))
+    .map(a => ({app: a.def.id, mode: saved[a.def.id], port: a.def.port}))
+    .sort((x, y) => x.app.localeCompare(y.app));
+  const taken = new Set([443, ...wanted.filter(r => r.mode === 'tailnet').map(r => r.port)]);
+  const routes = wanted.map(r => {
+    if (r.mode !== 'funnel') return {...r, listen: r.port};
+    const listen = FUNNEL_PORTS.find(port => !taken.has(port));
+    if (listen) taken.add(listen);
+    return {...r, listen: listen || r.port};
+  });
+  return {routes, serveWarnings: tailscaleRouteConflicts(p.tailscale, routes)};
+}
+
+/** Warnings for listen ports two routes share, as TailscaleServeCore.conflicts phrases them. */
+function tailscaleRouteConflicts(t, routes) {
+  const byListen = new Map();
+  for (const r of routes) byListen.set(r.listen, [...(byListen.get(r.listen) || []), r.app]);
+  return [...byListen.keys()].sort((a, b) => a - b)
+    .filter(port => byListen.get(port).length > 1)
+    .map(port => `${byListen.get(port).join(', ')} both use port ${port}`);
+}
+
+/**
+ * The saved routes a settings save would produce from {appId: mode}: unknown apps and "off" are
+ * dropped, and every public route takes the first free Funnel port. Returns {routes, error}.
+ */
+function saveAppRoutes(p, body) {
+  const known = new Map(p.apps.filter(a => a.installed && a.def.port > 0).map(a => [a.def.id, a.def]));
+  const next = {};
+  for (const [app, mode] of Object.entries(body || {})) {
+    if (['tailnet', 'funnel'].includes(mode) && known.has(app)) next[app] = mode;
+  }
+  if (Object.values(next).filter(mode => mode === 'funnel').length > FUNNEL_PORTS.length) {
+    return {routes: null, error: 'Only two public app routes fit (ports 8443 and 10000)'};
+  }
+  return {routes: next, error: null};
 }
 
 function modules(p) {
@@ -357,13 +449,20 @@ function modules(p) {
     const shared = def.storage?.shared ? p.apps.filter(x => x !== a && x.installed && x.def.storage?.shared === def.storage.shared).map(x => x.def.name) : [];
     const o = {id: def.id, name: def.name, description: def.description, port: def.port, https: !!def.gate, openable: def.openable !== false, size: def.size || '', kind: 'app',
       installed: a.installed, enabled: a.enabled, hasConnection: a.installed && !!def.connection, storageLabel: def.storage?.label ?? null, storageDir: a.storageDir, sharedWith: shared};
+    o.setupNotice = a.installed && !!def.setupNotice && !a.setupNoticeDismissed;
     if (a.installed) o.update = a.update || {status: 'unknown', installedVersion: null, availableVersion: null, error: null, checkedAt: Math.floor(now() / 1000)};
-    if (a.installed && a.enabled && def.id === 'qbittorrent') o.notice = 'Web UI login: admin / 3f9c2a7e1b8d4c6a9e0f5b2d7a1c8e4f (Radarr, Sonarr, Prowlarr and the torrent command log in with it; if you change it in qBittorrent, update them too)';
+    if (a.installed && a.enabled && def.authSetup && a.loginPending) {
+      o.loginSetup = {pending: true, localOnly: true};
+      o.notice = a.notice || 'First-run setup required — port 13378 stays closed until you set up the admin login in Homedroid.';
+    } else if (a.installed && a.enabled && a.notice) {
+      o.notice = a.notice;
+    }
+    if (a.installed && a.enabled && def.id === 'qbittorrent') o.notice = 'Web UI login: admin / Xk3pQ9mZ2vB7nL4tR8cW (also used by the torrent command, Radarr, Sonarr and Prowlarr; if you change it in Tools → Options → Web UI, update those too)';
     if (a.installed && a.enabled && def.id === 'adguard') o.notice = 'Web UI login: admin / hd7Tq2Lw · DNS on port 1053; open the setup guide to point your devices at it';
     if (a.installed && a.enabled && def.id === 'syncthing') o.notice = "Web UI login: admin / st9Km4Px · show this phone's device ID under Actions → Show ID to pair your other devices";
-    if (a.installed && a.enabled && def.id === 'vaultwarden') o.notice = 'HTTPS required (Cloudflare Tunnel or Tailscale). See Web dashboard → Modules → Vaultwarden → Setup guide; admin token: /var/lib/vaultwarden/.admin-token';
+    if (a.installed && a.enabled && def.id === 'vaultwarden') o.notice = 'HTTPS required (Cloudflare Tunnel or Tailscale). See Web dashboard → Modules → Vaultwarden → Setup guide; admin token: /var/lib/vaultwarden/.admin-token. New installs have sign-up off: open /admin and invite your own email to create the first account';
     if (a.installed && def.id === 'minecraft') {
-      o.server = minecraftServer(p);
+      o.server = minecraftState(p);
       if (a.enabled && !p.minecraft.eula) o.notice = 'The Minecraft EULA has to be accepted before the server can start. Accept it from this card, or set eula=true in the Minecraft folder under Files.';
     }
     o.services = serviceNames(def);
@@ -383,6 +482,40 @@ function modules(p) {
   return {core, apps, job: job(p), updateChecking: !!p.updateChecking};
 }
 const job = p => ({title: p.job.title, running: p.job.running, error: p.job.error, log: p.job.log.slice(-200)});
+
+/** The diagnostics report as DiagnosticsCore.format lays it out; synthetic, and redacted the way the phone's report is. */
+function diagnostics(p, stamp = new Date()) {
+  const iso = stamp.toISOString().replace(/\.\d+Z$/, 'Z'), mb = n => `${Math.round(n)} MB`;
+  const up = Math.floor((now() - p.bootAt) / 1000), d = Math.floor(up / 86400), h = Math.floor(up % 86400 / 3600), m = Math.floor(up % 3600 / 60);
+  const lines = [
+    'Homedroid diagnostics', `Generated: ${iso}`, 'Passwords, keys and tokens are removed from the logs. Read the report before you share it.', '',
+    '== App ==', `Version: ${p.version} (11000)`, '',
+    '== Device ==', `Model: ${p.model}`, `Android: ${p.android} (SDK 34)`, 'ABI: arm64-v8a, armeabi-v7a, armeabi',
+    `RAM: ${mb(p.ramTotalMb * 0.38)} free of ${mb(p.ramTotalMb)}`, `Storage: ${mb(p.storageFreeMb)} free of ${mb(p.storageTotalMb)}`,
+    `Battery: ${p.battery}%, ${p.charging ? 'charging' : 'not charging'}, ${Number(p.metrics.batteryTemp).toFixed(1)} C`, '',
+    '== Server ==', 'Running: yes', `Uptime: ${d ? `${d}d ` : ''}${d || h ? `${h}h ` : ''}${m}m`, '',
+    '== Modules ==',
+  ];
+  const installed = p.apps.filter(a => a.installed);
+  if (!installed.length) lines.push('(none installed)');
+  for (const a of installed) {
+    const dm = daemon(p, serviceNames(a.def)[0]);
+    lines.push(`${a.def.id}: ${dm ? dm.state : 'stopped'}${a.update ? `, update: ${a.update.status}` : ''}`);
+  }
+  lines.push('', '== Job ==', `Title: ${p.job.title || '(none)'}`, `Running: ${p.job.running ? 'yes' : 'no'}`, `Error: ${p.job.error || '(none)'}`, 'Log:');
+  const jobLog = p.job.log.slice(-100);
+  (jobLog.length ? jobLog : ['(no output)']).forEach(l => lines.push('  ' + l));
+  lines.push('', '== Services ==');
+  const names = serviceList(p);
+  if (!names.length) lines.push('(none running)');
+  for (const n of names) {
+    const dm = daemon(p, n);
+    lines.push(`-- ${n}: ${dm.state}, ${dm.restarts} restarts --`);
+    (logs(p, n)?.lines.slice(-60) || ['(no output)']).forEach(l => lines.push('  ' + l));
+  }
+  lines.push('', '== Cloudflare solver log ==', '  (no output)');
+  return lines.join('\n') + '\n';
+}
 
 function deployJson(p, x, withState = true) {
   const dmn = daemon(p, 'deploy-' + x.id);
@@ -649,7 +782,9 @@ module.exports = {
   MACRO_ASSET_IDS, macroAssets, macroLooks,
   ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
   createPhone, createCluster, startJob, installLines, bump, walk, treeSize,
-  status, services, serviceList, daemon, modules, job, deploys, deployJson, settings, logs, tailscaleJson, minecraftServer, minecraftVersions, PAPER_VERSIONS, paperJavaForVersion,
+  status, services, serviceList, daemon, modules, job, diagnostics, deploys, deployJson, settings, logs, tailscaleJson,
+  minecraftServer, minecraftState, minecraftLoad, minecraftVersions, MINECRAFT_PRESETS, PAPER_VERSIONS, paperJavaForVersion,
+  tailscaleServeRoutes, tailscaleRouteConflicts, saveAppRoutes, FUNNEL_PORTS,
   aiJson, aiModels, aiAlias, routinesJson, nextRun, wolJson, batteryGuardJson, maskUrl, networkJson, cameraJson, cameraState, updateJson,
   frame, pcm, wav, crc32, serviceNames, NOTIFY_TYPES, notifyFixture, HTTPS,
 };

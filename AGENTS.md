@@ -66,7 +66,7 @@ Choose the highest-priority driver that works cleanly inside unrooted Android/pr
 
 - **Job serialization:** Single (`POST /api/modules/<id>/update`) and batch (`POST /api/modules/update-all`) updates run sequentially on `ServerService`'s single-threaded `installer` executor and publish progress through `Jobs`.
 - **`Update all` contract:** Must target only installed apps with status `outdated` (never `current`, `checking`, `error`, or `unknown`), update them one by one, continue past individual app failures with a combined summary (`AppUpdatesCore.formatBatchSummary`), and invalidate + refresh `AppUpdates` after `Jobs.finish`.
-- **Supervisor restart model:** Batch updates currently batch `shutdown(); launch()` once before and once after the loop (Option 3A). Keep `Supervisor.kt` untouched unless implementing full per-daemon rolling restarts (Option 3B).
+- **Supervisor restart model:** A single update or clear data stops only that app's daemons (`Supervisor.remove`) and starts them again from fresh specs (`Supervisor.add`); every other service keeps running. Installs still do a full `shutdown(); launch()` (new routes and domain sync). `Update all` batches `shutdown(); launch()` once before and once after the loop (Option 3A). `PausedApps` keeps an app's services from starting while its job runs.
 - **Web & Phone UI parity:** `#modules` in `dashboard.html` and `AppsActivity.kt` must handle all five statuses consistently (`outdated`: enabled primary Update; `current`: disabled "Up to date"; `checking`: disabled "Checking…"; `error`: warning notice + clickable warning Update fallback; `unknown`: enabled default Update).
 
 ## Localization (i18n)
@@ -125,3 +125,37 @@ When changing `apps.json`, `media-stack.sh`, or module endpoints:
   ```sh
   source tools/dev.sh && ./gradlew testDebugUnitTest compileDebugKotlin
   ```
+
+## Adding a module and opening a pull request
+
+1. **Start with the catalog.** Find a similar app in `app/src/main/assets/apps.json` and use the
+   update driver hierarchy above. Check the upstream license, supported CPU architectures, default
+   port, launch command and data paths. For OCI images, check the image manifest and pin a version
+   or digest. Homedroid unpacks images and launches processes through `proot`, so check entrypoint
+   assumptions such as root privileges, Linux capabilities, mounts and low ports. Reuse the
+   catalog's services, env and binds. Keep durable configuration and databases in `@data` and
+   use `@storage` for a library that users can move to another volume.
+2. **Wire up the existing surfaces.** Add the module to `resources.json`, the dashboard mock and
+   relevant catalog tests. Bundle its dashboard logo under `app/src/main/assets/module-icons/<id>.png`
+   (and list it in `MODULE_LOGOS` in `dashboard.html`, `THIRD_PARTY.md`, and `app/src/main/assets/module-icons/LICENSES.txt`).
+   Update the README service and resource tables and describe first-run setup, media paths and
+   access requirements. Keep the English and PT-BR homepage copy in sync and follow `docs/i18n.md`
+   for any Android or dashboard strings.
+3. **Exercise the shipped install path.** Use `tools/setup-dev.sh --emulator` if needed, then
+   `source tools/dev.sh && ./gradlew assembleDebug`. Install the debug APK on a test emulator,
+   start Homedroid, and use `adb forward tcp:8800 tcp:8800` to reach the web dashboard. Install
+   the module from its card, open its UI, complete first-run setup and exercise the core feature
+   with disposable data. Restart the module and confirm its data persists. Check its logs and
+   update status. Test a physical device separately when an ABI or hardware feature matters.
+4. **Measure and capture.** Sample module process PSS and CPU over a stated interval at idle
+   and during a representative workload. Reuse the process sampling in `tools/bench.py` and
+   identify the module's processes separately from the rest of Homedroid. Record Android version,
+   ABI, test hardware and workload. Keep the same resource estimate in the asset, README and
+   website. Capture a screenshot from the running module on the emulator after a successful test.
+   Store screenshots, logs and measurement output outside the checkout while working.
+5. **Review and open the PR.** Run the sync checklist above and, for new UI copy, the resource
+   and lint checks in `docs/i18n.md`. Review the staged diff and keep runtime data, secrets and test
+   evidence out of commits. When authorized, push the feature branch to your fork and open a PR
+   against the upstream default branch with `gh pr create --body-file <path>`. Include the issue
+   reference, setup and storage choices, test results, resource measurements and screenshot
+   attachments in the description. Check the published description and changed-files list.

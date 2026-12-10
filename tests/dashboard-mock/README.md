@@ -9,7 +9,7 @@ PORT=9000 node tests/dashboard-mock/server.cjs
 MOCK_NO_PREFS=1 node tests/dashboard-mock/server.cjs   # behave like an older phone without /api/ui/prefs
 ```
 
-Serves the dashboard and `/vendor`, `/guides`, `/favicon.svg` from `app/src/main/assets` with the phone's CSP, and mocks every `/api` route
+Serves the dashboard (also on each menu's direct-link path, `/ai`, `/files`, … but never `/mcp`, which belongs to MCP clients), `/vendor`, `/guides` and `/favicon.svg` from `app/src/main/assets` with the phone's CSP, and mocks every `/api` route
 the page calls with fixtures from `fixtures.cjs` (mutable, in-memory; metrics vary). Unknown routes are logged and answered with 404 JSON.
 
 Notable endpoints: settings (`sshPort`, `appsDns` validation), `modules/<id>/update`, cluster pairing, Wake on LAN, IPCam, AI, files, terminal
@@ -33,5 +33,7 @@ Mail and Wi-Fi repeater (`extras.cjs`): `/api/mail` follows the Stalwart module 
 `/api/twofactor` (status), `start`, `confirm`, `recovery` and `disable` follow two-factor login on the phone; the mock takes `123456` as the authenticator app's current code, and `/api/login` answers `needCode: true` to the right password alone while it is on.
 
 `/api/passkey-login/options` and `/api/passkey-login` (before login), and `/api/passkeys` (list, `options`, add, `DELETE /api/passkeys/<id>`) follow passkeys on the phone: only for an `https://` Origin on a domain name that matches Host, adding one needs the password (and the code with two-factor login on), and each challenge works once. The mock does not check WebAuthn signatures; `WebAuthnCoreTest` does.
+
+`GET /api/diagnostics` (also under `/api/nodes/<id>/`) returns the synthetic plain-text report that Settings → Diagnostics copies or downloads: `text/plain` with a `Content-Disposition` attachment named `homedroid-diagnostics-<timestamp>.txt`, laid out like `DiagnosticsCore.format` (app, device, server, modules, job, then each service's last 60 log lines). It needs a login like every other `/api` route.
 
 `GET /api/modules/mosquitto/connection` returns synthetic broker credentials after installation. Module and overview polling show whether connection details are available and omit the credentials.

@@ -37,10 +37,11 @@ class Request(
     /** On the cluster port: the SHA-256 fingerprint of the certificate the other phone presented. */
     val peer: String? = null,
     /**
-     * Whether this listener may believe a Cf-Connecting-Ip header on a loopback connection.
+     * Whether this listener may use a Cf-Connecting-Ip header on a loopback connection to split
+     * rate-limit buckets (never for the firewall or any trust decision; see [LoopbackTrustCore]).
      * Only the main dashboard port, which the Cloudflare tunnel targets, sets this. Other
      * loopback proxies (Tailscale Serve/Funnel) pass the visitor's own headers through, so a
-     * listener they use must leave it off or visitors could pick their own address.
+     * listener they use leaves it off and its visitors share the loopback bucket.
      */
     val trustForwarded: Boolean = false,
     /** The request target as sent (path and query, not decoded), for proxies that pass it on. */
@@ -48,20 +49,18 @@ class Request(
     /** Arrived over TLS (the cluster port, or the dashboard's HTTPS port). */
     val secure: Boolean = false,
 ) {
-    /** The client headers that name an address, as this listener may use them. */
+    /** The client headers that name an address, as this listener may use them for [client]. */
     val addressHeaders: Map<String, String> get() = if (trustForwarded) headers else emptyMap()
 
+    /** True when this is the phone's own control panel; see [LoopbackTrustCore]. */
+    val panel: Boolean by lazy { LoopbackTrustCore.isPanel(remote, cookie(LoopbackTrustCore.PANEL_COOKIE)) }
+
     /**
-     * Who to rate-limit and log: the socket's address, unless that is loopback, this listener
-     * [trustForwarded], and the request came through the Cloudflare tunnel, which names the
-     * real visitor in Cf-Connecting-Ip. Otherwise everyone arriving through the tunnel would
-     * share one lockout.
+     * The per-client rate-limit key; see [LoopbackTrustCore.clientKey]. Cf-Connecting-Ip only
+     * splits loopback traffic into buckets, only on a listener that [trustForwarded], and is never
+     * a trusted identity.
      */
-    val client: String by lazy {
-        val local = remote == "127.0.0.1" || remote == "::1" || remote == "0:0:0:0:0:0:0:1" || remote.startsWith("::ffff:127.")
-        val forwarded = addressHeaders["cf-connecting-ip"]?.trim().orEmpty()
-        if (local && forwarded.length in 2..45 && forwarded.all { it.isLetterOrDigit() || it == '.' || it == ':' }) forwarded else remote
-    }
+    val client: String by lazy { LoopbackTrustCore.clientKey(remote, panel, addressHeaders["cf-connecting-ip"]) }
 
     private var consumed = false
 

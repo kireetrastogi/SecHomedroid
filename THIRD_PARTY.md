@@ -9,6 +9,7 @@ are the patch files in `native/patches/`.
 | Caddy | v2.11.4 | Apache-2.0 | https://github.com/caddyserver/caddy |
 | cloudflared | 2026.9.3 | Apache-2.0 | https://github.com/cloudflare/cloudflared |
 | Tailscale (tailscaled and CLI) | v1.102.5 | BSD-3-Clause | https://github.com/tailscale/tailscale |
+| llama.cpp (server and llama-bench, built by `native/build-llama.sh`; downloaded when local AI is turned on, not in the APK) | v0.5.0 (see `native/build-llama.sh`) | MIT | https://github.com/ggml-org/llama.cpp |
 | PRoot (Termux fork) | 5.1.107.95 | GPL-2.0-or-later | https://github.com/termux/proot |
 | talloc | 2.4.3 | LGPL-3.0-or-later | https://talloc.samba.org |
 | FFmpeg | 9.0.2 (LGPL build, no GPL components enabled) | LGPL-2.1-or-later | https://ffmpeg.org |
@@ -28,6 +29,7 @@ at their original aspect ratios for the dashboard. Their license texts are also 
 | Local asset | Upstream artwork | Upstream license |
 |-------------|------------------|------------------|
 | adguard.png | [AdguardTeam/AdGuardHome/client_v2/public/assets/favicon.svg](https://github.com/AdguardTeam/AdGuardHome/blob/9b0e2cc755c3bcb9aa88a4ee2ee228bdb2407d49/client_v2/public/assets/favicon.svg) | GPL-3.0 |
+| audiobookshelf.png | [advplyr/audiobookshelf/client/static/icon.svg](https://github.com/advplyr/audiobookshelf/blob/1430c9fc642d586ff91c8d4cbed20aab2c47e473/client/static/icon.svg) | GPL-3.0 |
 | filex.png | [BRF-Tech/filex/web/public/favicon.svg](https://github.com/BRF-Tech/filex/blob/5c2050b950a1ff159228fcfcf77c08141843f048/web/public/favicon.svg) | MIT |
 | homeassistant.png | [home-assistant/frontend/public/static/icons/favicon-192x192.png](https://github.com/home-assistant/frontend/blob/fb36af8945d972744bc14c6b3c16bcd2e4e81995/public/static/icons/favicon-192x192.png) | Apache-2.0 |
 | immich.png | [immich-app/immich/design/immich-logo.svg](https://github.com/immich-app/immich/blob/97d81caa805c5ef512d7a4b838cf9abee49b3f05/design/immich-logo.svg) | AGPL-3.0 |
@@ -43,6 +45,13 @@ at their original aspect ratios for the dashboard. Their license texts are also 
 | tailscale.png | [tailscale/tailscale/client/web/src/assets/icons/tailscale-icon.svg](https://github.com/tailscale/tailscale/blob/82ba6c3623618654160b6bd5d1832e9e57fa8235/client/web/src/assets/icons/tailscale-icon.svg) | BSD-3-Clause |
 | vaultwarden.png | [dani-garcia/vaultwarden/resources/vaultwarden-icon.svg](https://github.com/dani-garcia/vaultwarden/blob/e8ad85f774ee5c89350f70ec7cd525f9b60b3da4/resources/vaultwarden-icon.svg) | AGPL-3.0 |
 
+### Original Homedroid glyphs
+
+`romm.png` and `fireshare.png` are original glyphs drawn for Homedroid, not the upstream projects'
+brand marks: Romm's source is AGPL-3.0 and Fireshare's is GPL-3.0, but their logos are their own
+trademarks. These two files are part of Homedroid and carry its GPL-3.0 license, like the n8n
+module's built-in glyph.
+
 ## Downloaded at run time
 
 These are not part of Homedroid. They are downloaded from their official sources when the
@@ -51,3 +60,9 @@ user installs the corresponding app, and remain under their own licenses:
 - Alpine Linux and its packages (Jellyfin, qBittorrent, Valkey, Python, …): https://alpinelinux.org
 - Home Assistant and its Python dependencies: https://www.home-assistant.io
 - Immich server and database container images: https://immich.app
+- n8n container image: https://n8n.io. **n8n is not open source**: it is under n8n's Sustainable
+  Use License (and enterprise terms for some features), which limits commercial use and
+  redistribution. Homedroid does not bundle or redistribute it; the image is pulled from its
+  registry when you install the module, and you accept n8n's license terms by using it.
+- Romm and MariaDB container images (AGPL-3.0 and GPL-2.0): https://romm.app and https://mariadb.org
+- Fireshare container image (GPL-3.0): https://github.com/fireshare-app/fireshare
