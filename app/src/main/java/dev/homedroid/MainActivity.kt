@@ -216,7 +216,7 @@ class MainActivity : MobileActivity() {
         return hero
     }
 
-    private fun dashboardUrl(): String? = Device.localIps().firstOrNull()?.let { "http://$it:${cfg.dashboardPort}" }
+    private fun dashboardUrl(): String? = Device.dashboardIpv4(this)?.let { "http://$it:${cfg.dashboardPort}" }
 
     private fun share() {
         val address = dashboardUrl() ?: return design.snackbar(getString(R.string.home_connect_wifi_share))
@@ -302,8 +302,10 @@ class MainActivity : MobileActivity() {
     }
 
     private fun toggleCamera() {
-        if (CameraService.instance != null) CameraService.stop(this)
-        else {
+        if (CameraService.instance != null) {
+            cfg.cameraArmed = false
+            CameraService.stop(this)
+        } else {
             val permissions = arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
             if (permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) armCamera()
             else requestPermissions(permissions, 2)
@@ -313,6 +315,7 @@ class MainActivity : MobileActivity() {
 
     private fun armCamera() {
         cfg.cameraEnabled = true
+        cfg.cameraArmed = true
         try { CameraService.arm(this) } catch (e: Exception) { design.snackbar(getString(R.string.home_camera_error, e.message.orEmpty()), long = true) }
     }
 
@@ -332,6 +335,8 @@ class MainActivity : MobileActivity() {
         if (cfg.keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         lastTouch = SystemClock.elapsedRealtime()
+        // After a reboot, newer Android only lets the camera come back while Homedroid is on screen.
+        if (ServerService.active) CameraService.rearm(this, inForeground = true)
         exitStandby()
         ui.removeCallbacks(tick); ui.post(tick)
     }

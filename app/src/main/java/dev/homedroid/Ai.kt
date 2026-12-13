@@ -116,6 +116,9 @@ class Ai(context: Context) {
 
     val modelsDir get() = dir(ctx)
     val localSupported get() = llama.supported
+    private fun unsupportedMessage() =
+        if (llama.unsupported == LlamaRuntime.UNSUPPORTED_ANDROID) "Models on this phone need Android 10 or newer; connect a cloud service instead"
+        else "Models can't run on this phone's CPU; connect a cloud service instead"
     val runtimeInstalled get() = llama.installed
     private val localAlias get() = cfg.localModel?.takeIf { File(modelsDir, it).isFile }?.let(::alias)
 
@@ -252,6 +255,7 @@ class Ai(context: Context) {
             .put("ramTotalMb", dev.ramTotalMb)
             .put("cores", Runtime.getRuntime().availableProcessors())
             .put("localSupported", localSupported)
+            .put("localUnsupported", llama.unsupported ?: JSONObject.NULL)
             .put("runtimeInstalled", runtimeInstalled)
             .put("runtimeOutdated", llama.outdated)
             .put("runtimeBytes", llama.bundle?.optLong("bytes") ?: 0)
@@ -321,9 +325,9 @@ class Ai(context: Context) {
             r.method == "POST" && seg == listOf("download", "cancel") -> { download?.cancelled = true; Response.ok() }
             r.method == "DELETE" && seg.size == 2 && seg[0] == "files" -> deleteModel(seg[1])
             r.method == "POST" && seg == listOf("runtime", "install") -> installRuntime()
-            r.method == "POST" && seg == listOf("runtime", "upload") -> llama.upload(r)?.let { Response.error(400, it) } ?: Response.ok().also { if (cfg.enabled) ServerService.restart(ctx) }
+            r.method == "POST" && seg == listOf("runtime", "upload") -> llama.upload(r)?.let { Response.error(400, it) } ?: Response.ok().also { if (cfg.enabled) ServerService.reconcile(ctx, forceRestart = setOf(SERVICE)) }
             r.method == "POST" && seg == listOf("benchmark") -> benchmark()
-            r.method == "POST" && seg == listOf("runtime", "remove") -> { llama.remove(); if (cfg.enabled) ServerService.restart(ctx); Response.ok() }
+            r.method == "POST" && seg == listOf("runtime", "remove") -> { llama.remove(); if (cfg.enabled) ServerService.reconcile(ctx); Response.ok() }
             else -> Response.error(404, "No such AI endpoint")
         }
     }
@@ -368,7 +372,7 @@ class Ai(context: Context) {
                 restart = true
             }
         }
-        if (restart && cfg.enabled) ServerService.restart(ctx)
+        if (restart && cfg.enabled) ServerService.reconcile(ctx, forceRestart = setOf(SERVICE))
         return Response.ok()
     }
 
@@ -409,7 +413,7 @@ class Ai(context: Context) {
     }
 
     private fun startDownload(body: JSONObject): Response {
-        if (!localSupported) return Response.error(409, "Models can't run on this phone's CPU; connect a cloud service instead")
+        if (!localSupported) return Response.error(409, unsupportedMessage())
         if (download?.state == "running") return Response.error(409, "Another model is downloading")
         val entry = AiCore.CATALOG.firstOrNull { it.id == body.optString("id") }
         val url = entry?.url ?: body.optString("url").trim()
@@ -463,7 +467,7 @@ class Ai(context: Context) {
             }
             if (!part.renameTo(File(dir, d.file))) throw IOException("could not save the model")
             // The first model is the one to run.
-            if (cfg.localModel == null) { cfg.localModel = d.file; if (cfg.enabled && runtimeInstalled) ServerService.restart(ctx) }
+            if (cfg.localModel == null) { cfg.localModel = d.file; if (cfg.enabled && runtimeInstalled) ServerService.reconcile(ctx) }
             d.state = "done"
         } catch (e: Exception) {
             if (d.cancelled) part.delete()
@@ -476,7 +480,7 @@ class Ai(context: Context) {
         if (!Regex("[A-Za-z0-9._-]+\\.gguf").matches(file)) return Response.error(400, "invalid file")
         val f = File(modelsDir, file)
         if (!f.isFile) return Response.error(404, "No such model")
-        if (cfg.localModel == file) { cfg.localModel = null; if (cfg.enabled) ServerService.restart(ctx) }
+        if (cfg.localModel == file) { cfg.localModel = null; if (cfg.enabled) ServerService.reconcile(ctx) }
         // Give the server a moment to let go of it.
         Thread({ Thread.sleep(1500); f.delete() }, "ai-delete").start()
         return Response.ok()
@@ -489,14 +493,14 @@ class Ai(context: Context) {
         Thread({
             val error = try { work() } catch (e: Exception) { e.message ?: e.toString() }
             Jobs.finish(error)
-            if (cfg.enabled) ServerService.restart(ctx)
+            if (cfg.enabled) ServerService.reconcile(ctx, forceRestart = setOf(SERVICE))
         }, "ai-runtime").apply { isDaemon = true; start() }
         return Response.ok()
     }
 
     /** Downloads llama.cpp for this phone from this version's release. */
     private fun installRuntime(): Response {
-        if (!llama.supported) return Response.error(409, "llama.cpp isn't available for this phone's CPU in this build")
+        if (!llama.supported) return Response.error(409, unsupportedMessage())
         return job("Installing llama.cpp for this phone") {
             Jobs.line("Downloading ${llama.bundle?.optString("file")} (${(llama.bundle?.optLong("bytes") ?: 0) shr 20} MB)")
             llama.download()?.also { Jobs.line(it) } ?: run {
@@ -518,7 +522,7 @@ class Ai(context: Context) {
         return job("Benchmarking ${file.name}") {
             benchmarking = true
             try {
-                ServerService.restart(ctx)
+                ServerService.reconcile(ctx)
                 val deadline = System.currentTimeMillis() + 30_000
                 while (ServerService.supervisor?.daemons?.any { it.spec.name == SERVICE } != false && System.currentTimeMillis() < deadline) Thread.sleep(500)
                 llama.benchmark = llama.bench(file, Jobs::line)

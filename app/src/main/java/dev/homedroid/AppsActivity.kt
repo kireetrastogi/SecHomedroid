@@ -86,6 +86,7 @@ class AppsActivity : MobileActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val paths = Paths(this)
+        LogStore.setMemoryOnly(Config(this).memoryOnlyLogs)
         Jobs.log.persistTo(java.io.File(paths.logs, "jobs.log"))
         apps = Apps(this, paths)
         alpine = Alpine(this, paths)
@@ -181,6 +182,7 @@ class AppsActivity : MobileActivity() {
             "n8n" -> getString(R.string.apps_n8n_description)
             "romm" -> getString(R.string.apps_romm_description)
             "fireshare" -> getString(R.string.apps_fireshare_description)
+            "opentubex-sync" -> getString(R.string.apps_opentubex_sync_description)
             else -> appDescription(app).substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }
         }
         box.addView(design.text(description, TypeStyle.BodyMedium, p.onSurfaceVariant),
@@ -358,7 +360,7 @@ class AppsActivity : MobileActivity() {
 
     private fun setDisabled(app: AppDef, off: Boolean) {
         cfg.setDisabled(app.id, off)
-        if (ServerService.running) ServerService.restart(this)
+        if (ServerService.running) ServerService.reconcile(this)
         design.snackbar(if (off) "${app.name} is off. It stays installed." else "Turning ${app.name} on…")
         refresh()
     }
@@ -573,6 +575,7 @@ class AppsActivity : MobileActivity() {
                 "n8n" -> getString(R.string.apps_n8n_resource_note)
                 "romm" -> getString(R.string.apps_romm_resource_note)
                 "fireshare" -> getString(R.string.apps_fireshare_resource_note)
+                "opentubex-sync" -> getString(R.string.apps_opentubex_sync_resource_note)
                 else -> resources.note
             }
             if (note.isNotBlank()) s.body.addView(design.text(note, TypeStyle.BodySmall, p.onSurfaceVariant),
@@ -1393,7 +1396,7 @@ class AppsActivity : MobileActivity() {
             return
         }
         cfg.setStorageDir(app, dir?.path)
-        if (ServerService.running) ServerService.restart(this)
+        if (ServerService.running) ServerService.reconcile(this)
         val sharing = apps.catalog.filter { it.storageKey == app.storageKey && it != app }.joinToString { it.name }
         design.snackbar("${app.name}${if (sharing.isEmpty()) "" else " and $sharing"} now use ${dir ?: "app storage"}. Existing files were not moved.", long = true)
     }

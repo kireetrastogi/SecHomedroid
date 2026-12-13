@@ -928,3 +928,69 @@ test('aria2 omits the Open button in Modules and Overview Services while keeping
   assert.doesNotMatch(svcHtml, /http:\/\/host:6800/);
   assert.match(svcHtml, /title="Open :8096"/);
 });
+
+test('stopping module state renders warning badge styling and hides Open and Setup login', () => {
+  assert.match(html, /\.badge\.stopping\b/);
+  assert.match(html, /\.badge\.stopping::before\b/);
+  assert.match(html, /\.dot\.stopping\b/);
+
+  const badgeSlice = script.slice(script.indexOf('function badge('), script.indexOf('// ---- Overview'));
+  const modSlice = script.slice(script.indexOf('// ---- Modules'), script.indexOf('const findMod ='));
+  const ctx = vm.createContext({
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
+    icon: name => `<i-${name}/>`,
+    appUrl: p => `http://host:${p}`,
+    GUIDES: {},
+    tailscaleInfo: () => '',
+    setHTML() {},
+    renderJob() {},
+    $: () => ({}),
+    api: async () => ({}),
+    node: null,
+  });
+  vm.runInContext(`${badgeSlice}\n${modSlice}\nthis.exports = {badge, modCard, setModules: m => { modules = m; }};`, ctx);
+
+  for (const enabled of [true, false]) {
+    const app = {
+      id: 'audiobookshelf',
+      name: 'Audiobookshelf',
+      description: 'Audiobook and podcast server',
+      port: 13378,
+      openable: true,
+      kind: 'app',
+      installed: true,
+      enabled,
+      state: 'stopping',
+      restarts: 0,
+      loginSetup: {pending: true, localOnly: true},
+      update: {status: 'current'},
+    };
+    ctx.exports.setModules({job: {running: false}, core: [], apps: [app]});
+    const card = ctx.exports.modCard(app);
+    assert.match(card, /<span class="badge stopping">stopping<\/span>/);
+    assert.doesNotMatch(card, />off<\/span>/);
+    assert.doesNotMatch(card, /Open<\/a>/);
+    assert.doesNotMatch(card, /data-act="setupAppLogin"/);
+  }
+});
+test('the AI page says why models cannot run on this phone', async () => {
+  const start = script.indexOf('async function renderAi()');
+  const fn = script.slice(start, script.indexOf('function renderAiCloud(s)', start));
+  const toggle = {toggle() {}}, field = () => ({value: '', closest: () => ({classList: toggle})});
+  const notice = async localUnsupported => {
+    const html = {};
+    const s = {enabled: true, models: [], files: [], localSupported: false, localUnsupported, runtimeInstalled: false, devices: [],
+      benchmark: null, effectiveThreads: 4, cores: 4, modelsDirs: [], localState: 'stopped', download: null};
+    const ctx = vm.createContext({
+      $: sel => ({sel, dataset: {}, classList: toggle, elements: new Proxy({}, {get: field})}),
+      setHTML: (e, v) => { html[e.sel] = v; return true; },
+      api: async p => p === 'ai' ? s : {}, aiLoad() {}, aiState: {}, renderRoutines() {}, aiWhere() {}, stored() {},
+      bytes: String, esc: String, icon: () => '', renderAiCloud() {},
+    });
+    vm.runInContext(fn, ctx);
+    await vm.runInContext('renderAi()', ctx);
+    return html['#aiLocalStatus'];
+  };
+  assert.match(await notice('android'), /need Android 10 or newer/);
+  assert.match(await notice('cpu'), /can't run on this phone's CPU/);
+});

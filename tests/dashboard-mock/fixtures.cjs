@@ -115,7 +115,7 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
     battery: self ? 82 : 64, charging: self,
     storageTotalMb: 228_000, storageFreeMb: self ? 93_760 : 140_200,
     metrics: {cpu: 6, cpuTemp: 41, batteryTemp: 33.5, rx: 42_000, tx: 9_000, cores: 8},
-    autostart: true, sshPort: 8022, appsDns: '',
+    autostart: true, memoryOnlyLogs: false, sshPort: 8022, appsDns: '',
     cameraEnabled: true, wolEnabled: self, solverEnabled: false,
     batteryGuard: {enabled: self, low: 30, high: 85, method: 'GET', onUrl: self ? 'http://192.168.1.50/relay/0?turn=on' : '', offUrl: self ? 'http://192.168.1.50/relay/0?turn=off' : '', last: null},
     core: {ssh: true, web: true, tunnel: false, tailscale: self},
@@ -183,7 +183,7 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
         notes: 'Faster file browser\nCluster: copy folders between phones\nAI: Gemma 4 E2B in the catalog\nFixes for Tailscale Funnel'}},
     version: VERSION,
     ai: {
-      enabled: self, key: 'hd-' + hex(40), localSupported: true, runtimeInstalled: self, runtimeOutdated: false, runtimeBytes: 17_301_504,
+      enabled: self, key: 'hd-' + hex(40), localSupported: true, localUnsupported: null, runtimeInstalled: self, runtimeOutdated: false, runtimeBytes: 17_301_504,
       device: 'auto', devices: self ? [{id: 'Vulkan0', name: 'Adreno (TM) 740'}] : [],
       benchmark: self ? {model: 'qwen2.5-1.5b-instruct-q4_k_m.gguf', bytes: 1117320736, at: now() - 6 * DAY,
         cpu: {pp: 61.4, tg: 11.8}, gpu: {pp: 142.9, tg: 17.3, device: 'Vulkan0', name: 'Adreno (TM) 740'}} : null,
@@ -262,11 +262,25 @@ const installLines = title => { const name = String(title).replace(/^(Installing
   `Downloading ${name}…`, '  12% ━━━━━━━━━━━━━━━━━━', '  47% ━━━━━━━━━━━━━━━━━━', '  83% ━━━━━━━━━━━━━━━━━━', ' 100% ━━━━━━━━━━━━━━━━━━',
   'Unpacking', 'Writing configuration', `Starting ${name}`, 'Done']; };
 
+/** Service [name] is mid-halt and still visible until [stoppingUntil] expires. */
+function isStopping(p, name) {
+  const s = p.svc[name];
+  return !!(s && s.stoppingUntil > now());
+}
+
 /** A service just (re)started: "starting" for a couple of seconds, then running. */
 function bump(p, name, restart = false) {
   const s = p.svc[name] ||= {state: 'running', restarts: 0};
+  s.stoppingUntil = 0;
   s.state = 'running'; s.startingUntil = now() + 2500;
   if (restart) s.restarts++;
+}
+
+/** A service was asked to stop: "stopping" while its process finishes exiting. */
+function halt(p, name, ms = 1200) {
+  const s = p.svc[name] ||= {state: 'running', restarts: 0};
+  s.startingUntil = 0;
+  s.stoppingUntil = now() + ms;
 }
 
 // ---- Views: the JSON shapes of the Kotlin handlers ---------------------------------------------
@@ -303,11 +317,17 @@ function serviceList(p) {
   return names;
 }
 function daemon(p, name) {
+  const s = p.svc[name];
+  if (s && s.stoppingUntil > now()) return {name, state: 'stopping', restarts: s.restarts};
   if (!serviceList(p).includes(name)) return null;
-  const s = p.svc[name] ||= {state: 'running', restarts: 0};
-  return {name, state: s.startingUntil > now() ? 'starting' : s.state, restarts: s.restarts};
+  const d = p.svc[name] ||= {state: 'running', restarts: 0};
+  return {name, state: d.startingUntil > now() ? 'starting' : d.state, restarts: d.restarts};
 }
-const services = p => serviceList(p).map(n => daemon(p, n));
+const services = p => {
+  const active = serviceList(p);
+  const stopping = Object.keys(p.svc).filter(n => !active.includes(n) && isStopping(p, n));
+  return [...active, ...stopping].map(n => daemon(p, n)).filter(Boolean);
+};
 
 const PAPER_VERSIONS = ['26.3', '26.2', '26.1.2', '1.21.11', '1.21.8', '1.21.4', '1.20.6', '1.20.4', '1.19.4', '1.18.2', '1.17.1'];
 
@@ -471,8 +491,11 @@ function modules(p) {
       return {...o, state: 'backoff', restarts: 3};
     }
     const ds = o.services.map(n => daemon(p, n));
-    if (ds.some(x => !x)) return {...o, state: 'stopped'};
-    const order = ['running', 'starting', 'stopped', 'backoff'];
+    if (ds.every(x => !x)) return {...o, state: 'stopped'};
+    if (ds.some(x => !x || x.state === 'stopping')) {
+      return {...o, state: 'stopping', restarts: ds.filter(Boolean).reduce((s, x) => s + x.restarts, 0)};
+    }
+    const order = ['running', 'starting', 'backoff'];
     const worst = ds.reduce((w, x) => order.indexOf(x.state) > order.indexOf(w.state) ? x : w);
     return {...o, state: worst.state, restarts: ds.reduce((s, x) => s + x.restarts, 0)};
   });
@@ -488,12 +511,12 @@ function diagnostics(p, stamp = new Date()) {
   const iso = stamp.toISOString().replace(/\.\d+Z$/, 'Z'), mb = n => `${Math.round(n)} MB`;
   const up = Math.floor((now() - p.bootAt) / 1000), d = Math.floor(up / 86400), h = Math.floor(up % 86400 / 3600), m = Math.floor(up % 3600 / 60);
   const lines = [
-    'Homedroid diagnostics', `Generated: ${iso}`, 'Passwords, keys and tokens are removed from the logs. Read the report before you share it.', '',
+    'Homedroid diagnostics', `Generated: ${iso}`, 'Passwords, keys, tokens, public IP addresses, emails and device IDs are removed from the logs. Read the report before you share it.', '',
     '== App ==', `Version: ${p.version} (11000)`, '',
     '== Device ==', `Model: ${p.model}`, `Android: ${p.android} (SDK 34)`, 'ABI: arm64-v8a, armeabi-v7a, armeabi',
     `RAM: ${mb(p.ramTotalMb * 0.38)} free of ${mb(p.ramTotalMb)}`, `Storage: ${mb(p.storageFreeMb)} free of ${mb(p.storageTotalMb)}`,
     `Battery: ${p.battery}%, ${p.charging ? 'charging' : 'not charging'}, ${Number(p.metrics.batteryTemp).toFixed(1)} C`, '',
-    '== Server ==', 'Running: yes', `Uptime: ${d ? `${d}d ` : ''}${d || h ? `${h}h ` : ''}${m}m`, '',
+    '== Server ==', 'Running: yes', `Uptime: ${d ? `${d}d ` : ''}${d || h ? `${h}h ` : ''}${m}m`, `Logs: ${p.memoryOnlyLogs ? 'memory only' : 'saved to storage'}`, '',
     '== Modules ==',
   ];
   const installed = p.apps.filter(a => a.installed);
@@ -529,7 +552,7 @@ function deployJson(p, x, withState = true) {
 }
 const deploys = p => p.deploys.map(x => deployJson(p, x));
 
-const settings = p => ({autostart: p.autostart, cameraEnabled: p.cameraEnabled, wolEnabled: p.wolEnabled, dashboardPort: 8800, sshPort: p.sshPort, appsDns: p.appsDns, webPort: 8080});
+const settings = p => ({autostart: p.autostart, memoryOnlyLogs: p.memoryOnlyLogs, cameraEnabled: p.cameraEnabled, wolEnabled: p.wolEnabled, dashboardPort: 8800, sshPort: p.sshPort, appsDns: p.appsDns, webPort: 8080});
 
 const LOG_LINES = {
   sshd: () => pick(['Accepted publickey for u0_a312 from 192.168.1.23', 'session opened', 'sftp subsystem started', 'Connection closed by 192.168.1.23']),
@@ -579,7 +602,7 @@ function aiJson(p) {
   if (recommended) { recommended.recommended = true; recommended.reason = 'The best model this phone runs comfortably and quickly enough'; }
   return {
     enabled: a.enabled, running: a.enabled, port: 8090, key: a.key, ips: p.ips, ramTotalMb: ram, cores: p.metrics.cores,
-    localSupported: a.localSupported, runtimeInstalled: a.runtimeInstalled, runtimeOutdated: a.runtimeOutdated, runtimeBytes: a.runtimeBytes,
+    localSupported: a.localSupported, localUnsupported: a.localUnsupported, runtimeInstalled: a.runtimeInstalled, runtimeOutdated: a.runtimeOutdated, runtimeBytes: a.runtimeBytes,
     runtimeAbi: 'arm64-v8a', device: a.device, devices: a.runtimeInstalled ? a.devices : [], benchmark: a.benchmark,
     localModel: a.localModel, localState, localError: localState === 'loading' ? 'Loading model' : null,
     contextSize: a.contextSize, threads: a.threads, effectiveThreads: a.threads || 4, fallback: a.fallback,
@@ -781,7 +804,7 @@ const HTTPS = {der: HTTPS_DER, pem: '-----BEGIN CERTIFICATE-----\n' + HTTPS_DER.
 module.exports = {
   MACRO_ASSET_IDS, macroAssets, macroLooks,
   ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
-  createPhone, createCluster, startJob, installLines, bump, walk, treeSize,
+  createPhone, createCluster, startJob, installLines, bump, halt, isStopping, walk, treeSize,
   status, services, serviceList, daemon, modules, job, diagnostics, deploys, deployJson, settings, logs, tailscaleJson,
   minecraftServer, minecraftState, minecraftLoad, minecraftVersions, MINECRAFT_PRESETS, PAPER_VERSIONS, paperJavaForVersion,
   tailscaleServeRoutes, tailscaleRouteConflicts, saveAppRoutes, FUNNEL_PORTS,

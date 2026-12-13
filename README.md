@@ -15,7 +15,7 @@
 
 **[English](README.md) | [العربية](README.ar.md) | [繁體中文（台灣）](README.zh-TW.md)**
 
-**[Website](https://homedroid.seltiv.com/) · [Video guides](https://homedroid.seltiv.com/guides/) · [Download 1.1.0](https://github.com/sudiptacmd/homedroid/releases/tag/v1.1.0) · [Desktop companion](#homedroid-desktop) · [Send feedback](https://github.com/sudiptacmd/homedroid/issues/new/choose)**
+**[Website](https://homedroid.seltiv.com/) · [Video guides](https://homedroid.seltiv.com/guides/) · [Download 1.2.0](https://github.com/sudiptacmd/homedroid/releases/tag/v1.2.0) · [Desktop companion](#homedroid-desktop) · [Send feedback](https://github.com/sudiptacmd/homedroid/issues/new/choose)**
 
 That phone in your drawer still has a CPU, a camera, Wi-Fi and storage. It can do more than
 hold a charge badly. **Homedroid turns an old Android phone into a self-hosted home server**:
@@ -34,9 +34,19 @@ deck and a wireless webcam through Homedroid Desktop. Free software, built by Su
 <img src="docs/screenshots/dashboard-overview-dark.png" width="1000" alt="Homedroid 0.9.6 web dashboard: an old Android phone home server, Forest theme, server health and live vitals">
 
 *Phone screenshots are from an emulator. Dashboard screenshots use the actual dashboard with
-mock API data, not hardware benchmarks. Last updated: 8 December 2026.*
+mock API data, not hardware benchmarks. Last updated: 10 December 2026.*
 
 ## What’s new
+
+**1.2.2** is the first published build with the 1.2.1 changes. It also updates the bundled SSH server, Caddy,
+cloudflared and Tailscale libraries for newly published vulnerabilities, shows the right dashboard address on phones with
+several networks, keeps apps without an admin account off Tailscale and fixes a Home Assistant reinstall after a failed attempt.
+See the [release notes](docs/releases/v1.2.2.md).
+
+**1.2.1** restarts only the services a change affects, so installing, updating or toggling a module no
+longer restarts the whole server. It adds a **Keep logs in memory only** option and writes logs far less often, adds the OpenTubeX
+sync server module, masks IP addresses and identifiers in diagnostics reports, keeps IPCam armed across server restarts and fixes Romm's first start.
+Local AI now needs Android 10+, and Home Assistant needs a 64-bit phone. See the [release notes](docs/releases/v1.2.1.md).
 
 **1.2.0** is a security release: connections from 127.0.0.1 are no longer trusted, which tightens
 qBittorrent, Caddy, the dashboard firewall, pairing and several modules. It also adds a diagnostics report
@@ -93,24 +103,24 @@ release.
 
 ## Download
 
-Homedroid is **1.1.0**. Android 8.0+ is required. Use ARM64 for most modern phones;
-Immich and local llama.cpp need 64-bit. Per-ABI APKs are about 50 to 60 MB and the universal
+Homedroid is **1.2.0**. Android 8.0+ is required. Use ARM64 for most modern phones;
+Immich, Home Assistant and local llama.cpp need 64-bit; local llama.cpp also needs Android 10+. Per-ABI APKs are about 50 to 60 MB and the universal
 APK is larger. Apps and AI models download separately.
 
 | Phone | APK |
 |---|---|
-| Most phones, 64-bit ARM | [homedroid-1.1.0-arm64-v8a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-1.1.0-arm64-v8a.apk) |
-| Older 32-bit ARM phones | [homedroid-1.1.0-armeabi-v7a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-1.1.0-armeabi-v7a.apk) |
-| x86_64 emulators / compatible Chromebooks | [homedroid-1.1.0-x86_64.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-1.1.0-x86_64.apk) |
-| Not sure; larger download | [homedroid-1.1.0-universal.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-1.1.0-universal.apk) |
+| Most phones, 64-bit ARM | [homedroid-1.2.0-arm64-v8a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-1.2.0-arm64-v8a.apk) |
+| Older 32-bit ARM phones | [homedroid-1.2.0-armeabi-v7a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-1.2.0-armeabi-v7a.apk) |
+| x86_64 emulators / compatible Chromebooks | [homedroid-1.2.0-x86_64.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-1.2.0-x86_64.apk) |
+| Not sure; larger download | [homedroid-1.2.0-universal.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-1.2.0-universal.apk) |
 
 Open the APK on the phone and allow installation from your browser or file manager, or run:
 
 ```sh
-adb install homedroid-1.1.0-arm64-v8a.apk
+adb install homedroid-1.2.0-arm64-v8a.apk
 ```
 
-Check APK downloads against [SHA256SUMS](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/SHA256SUMS).
+Check APK downloads against [SHA256SUMS](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/SHA256SUMS).
 Signed releases install over earlier signed releases and keep your apps and data.
 **Updating Homedroid:** dashboard → Settings → App updates. Android may ask for confirmation
 on the phone. **Updating installed server apps:** use their Update button in Apps or Modules.
@@ -123,10 +133,10 @@ it opens a local control page at `http://127.0.0.1:8891`.
 
 | Computer | 0.9.6 or newer download |
 |---|---|
-| Linux x86_64 | [homedroid-desktop-v1.1.0-linux-x86_64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-desktop-v1.1.0-linux-x86_64.tar.gz) |
-| Linux ARM64 | [homedroid-desktop-v1.1.0-linux-aarch64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-desktop-v1.1.0-linux-aarch64.tar.gz) |
-| Windows x86_64 | [homedroid-desktop-v1.1.0-windows-x86_64.zip](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-desktop-v1.1.0-windows-x86_64.zip) |
-| macOS Intel + Apple Silicon | [homedroid-desktop-v1.1.0-macos-universal.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.1.0/homedroid-desktop-v1.1.0-macos-universal.tar.gz) |
+| Linux x86_64 | [homedroid-desktop-v1.2.0-linux-x86_64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-desktop-v1.2.0-linux-x86_64.tar.gz) |
+| Linux ARM64 | [homedroid-desktop-v1.2.0-linux-aarch64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-desktop-v1.2.0-linux-aarch64.tar.gz) |
+| Windows x86_64 | [homedroid-desktop-v1.2.0-windows-x86_64.zip](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-desktop-v1.2.0-windows-x86_64.zip) |
+| macOS Intel + Apple Silicon | [homedroid-desktop-v1.2.0-macos-universal.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.0/homedroid-desktop-v1.2.0-macos-universal.tar.gz) |
 
 [All releases](https://github.com/sudiptacmd/homedroid/releases) ·
 [Desktop setup and permissions](desktop/README.md) ·
@@ -179,7 +189,7 @@ the same way; see [Requirements and limitations](#requirements-and-limitations).
 | Cloudflare solver | Passes Cloudflare browser checks for Prowlarr indexers with the phone's WebView (FlareSolverr-compatible); this phone only | 8191 |
 | Radarr / Sonarr | Find, download and file movies / TV shows | 7878 / 8989 |
 | Jellyseerr (Seerr) | Search and request page that feeds Radarr and Sonarr | 5055 |
-| Home Assistant | Network and cloud integrations | 8123 |
+| Home Assistant | Network and cloud integrations (64-bit phones) | 8123 |
 | IPCam | Live camera, photos, motion clips, microphone and spoken announcements | 8800 |
 | Local AI | llama.cpp, chat, routines, OpenAI-compatible API at `/v1` | 8090 |
 | AdGuard Home | DNS filtering, blocklists and query logs | UI 3000, DNS 1053 |
@@ -199,11 +209,22 @@ the same way; see [Requirements and limitations](#requirements-and-limitations).
 | n8n | Visual workflow automation with webhooks, schedules and API integrations | 5678 |
 | Romm | ROM library for retro games with scraping and play in the browser (64-bit phones) | 8095 |
 | Fireshare | Share game clips and videos as a browsable gallery with public links | 8010 |
+| OpenTubeX Sync | Sync server for OpenTubeX subscriptions, playlists, history and settings | 8180 |
 | Wi-Fi repeater | Wi-Fi Direct network with HTTP, SOCKS5 and PAC proxies | 8282, 8283, 8284 |
 | Tailscale / Cloudflare Tunnel | Private / public remote access | Service-dependent |
 
 Nothing you turn off needs to keep running. A foreground service supervises enabled processes,
 restarts failures with backoff, and keeps logs. Start-on-boot is optional.
+
+**Logs and storage wear.** Service and install logs are written to `files/logs/` in batches
+(every few seconds, and when a service stops) rather than line by line. To spare the phone's
+flash storage further, turn on **Settings → Keep logs in memory only** on the phone or in the
+web dashboard. Then service and install output, the web (Caddy) access log, SSH session history,
+shell command history and the MCP audit log stay in memory: the Logs views and diagnostics
+report still work for the current run, but everything is lost when the server or app restarts,
+the dashboard's request log shows nothing, and no new SSH sessions or shell commands are listed. Changing the setting restarts
+only sshd (open SSH and terminal sessions drop); Caddy reloads without a restart. Logs written
+by the apps you install, and Tailscale's own log buffer, are not covered.
 
 ## How much memory and CPU each module needs
 
@@ -248,6 +269,7 @@ each module card, and the phone app on each app.
 | n8n | 400–650 MB | medium | About 400 MB idle; rises while running workflows and code nodes. |
 | Romm | 450–800 MB | medium | MariaDB and the Python processes stay resident; scraping a new library keeps a core busy for a while. |
 | Fireshare | 200–400 MB | medium | About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while. |
+| OpenTubeX Sync | 20–40 MB | low | About 21 MB idle; a sync uses a little CPU for a moment. |
 
 Homedroid itself takes about 75 MB. As a rule of thumb, a phone with 3 GB of RAM runs the file
 server, Jellyfin, qBittorrent and a few small services comfortably. Add the whole media
@@ -270,7 +292,7 @@ interface with a PIN or biometrics.
 screens are also available in Brazilian Portuguese, Arabic and Traditional Chinese (Taiwan).
 Arabic uses a right-to-left layout. Choose **Settings → Language** to switch languages or follow
 the phone. English is the source catalogue and fallback. Direct Share, module search, selected module dialogs and the
-Battery guard page and the Settings Diagnostics card follow the browser language in English, Brazilian Portuguese and Arabic. Most of
+Battery guard page, the Settings Diagnostics card and the "Keep logs in memory only" setting follow the browser language in English, Brazilian Portuguese and Arabic. Most of
 the dashboard, app library, widget content and in-app help remain in English. The website has
 English and Brazilian Portuguese routes; the [Traditional Chinese README](README.zh-TW.md) covers
 the shipped phone-app translation and its current limits.
@@ -454,6 +476,21 @@ Fireshare card (or **Manage** in the phone app) and change it after the first si
 links use the address you open Fireshare at, so reach it through **Domains** or a tunnel when
 people outside your network need the links. Transcoding stays off: files are served as they are.
 
+## OpenTubeX sync server
+
+Install **OpenTubeX Sync** to keep [OpenTubeX](https://github.com/OpenTubeX/OpenTubeX)
+subscriptions, playlists, watch history and settings in step across your devices on your own
+phone. In OpenTubeX, open **Settings → Accounts & sync**, turn on sync, set the server to the
+phone's address on port 8180 (for example `http://192.168.1.20:8180`) and register. OpenTubeX
+encrypts synced data with your privacy passphrase before it leaves the device, so the phone only
+stores encrypted collections. Anyone who reaches port 8180 can register an account: keep it on
+your network, or reach it over HTTPS through **Domains** or a tunnel, which pairing a device with
+a QR code also needs. The server contacts two outside services: to reject breached passwords, it
+sends the first five characters of a new password's SHA-1 hash to Have I Been Pwned, and it checks
+the channel and video details that clients submit against YouTube. The account database stays in the module's data
+folder. When an update brings database changes, the server first copies the database to
+`db.sqlite.pre-migration-<version>` next to it.
+
 ## Jellyfin, Immich and home automation
 
 Jellyfin and qBittorrent share the Media folder. Completed downloads appear in Jellyfin’s
@@ -481,11 +518,12 @@ still use software. Check your phone with your actual videos before promising it
 
 Immich backs up photos and videos, with machine learning (faces and smart search) disabled.
 Home Assistant supports network and cloud integrations; it cannot use the phone's Bluetooth.
-Homedroid installs **Home Assistant Core** (a Python environment inside Alpine). Home Assistant
-OS, Supervised and Container need a VM, Docker or a Supervisor, which an unrooted Android app
-cannot run, so add-ons are not available. Home Assistant shows an "unsupported installation
-method" repair notice for Core; it does not stop it from running, and the module's **Update**
-button keeps it current. A USB Zigbee stick with a Silicon Labs CP210x chip (such as the Sonoff
+Homedroid installs **Home Assistant Core** (a Python environment inside Alpine) on 64-bit phones
+only: 32-bit ARM has no prebuilt Python wheels for it, so every dependency would compile on the
+phone. Home Assistant OS, Supervised and Container need a VM, Docker or a Supervisor, which an
+unrooted Android app cannot run, so add-ons are not available. Home Assistant shows an "unsupported
+installation method" repair notice for Core; it does not stop it from running, and the module's
+**Update** button keeps it current. A USB Zigbee stick with a Silicon Labs CP210x chip (such as the Sonoff
 ZBDongle-P), plugged in through a USB-C hub, is offered to apps as `tcp://127.0.0.1:20108`: phone
 kernels have no driver for it, so Homedroid drives it through Android's USB API. Android asks once
 whether Homedroid may use it. **Zigbee2MQTT** uses it there and publishes devices to Mosquitto; it
@@ -550,7 +588,7 @@ Load balancing has emulator verification, not verification across two physical p
 
 ## Local AI, MCP and databases
 
-**Local AI:** install llama.cpp and a GGUF model on a 64-bit phone. Benchmark CPU and GPU to
+**Local AI:** install llama.cpp and a GGUF model on a 64-bit phone with Android 10 or newer. Benchmark CPU and GPU to
 pick the faster; GPU support depends on drivers. Chat locally or expose the keyed,
 OpenAI-compatible API at `http://<phone-ip>:8090/v1`. Optional cloud providers and scheduled
 routines can summarize feeds, email and server health. Local inference stays on the phone;
@@ -768,7 +806,7 @@ adb install app/build/outputs/apk/release/app-arm64-v8a-release.apk
 On Windows, `tools/dev.ps1` selects already-installed project-local tools. Native build scripts accept ABI
 arguments, for example `native/build-ffmpeg.sh arm64-v8a`. To sign with your own key, copy
 `keystore.properties.example` to `keystore.properties`; otherwise local builds use the debug
-key and cannot update an official signed release. CI tags such as `v1.1.0` publish signed
+key and cannot update an official signed release. CI tags such as `v1.2.0` publish signed
 APKs and runtime archives; the Desktop workflow publishes the companion archives.
 
 **Releasing:** download links must never point at files that don't exist yet, so the docs move
@@ -803,12 +841,15 @@ The marketing site is static HTML/CSS/JS in [`site/`](site/), published by
 ## Contributing and feedback
 
 The most useful contribution is trying it on a phone and reporting what happened. Include the
-model, Android version and the Diagnostics report (dashboard → Settings → Diagnostics; passwords, keys and tokens are removed, but read it before you share it). [`tools/bench.py`](tools/bench.py) measures your device;
+model, Android version and the Diagnostics report (dashboard → Settings → Diagnostics; passwords, keys, tokens, public IP addresses, emails and device IDs are removed, but read it before you share it). [`tools/bench.py`](tools/bench.py) measures your device;
 emulator throughput is not evidence of real Wi-Fi performance.
 
+- 💬 [Ask a question](https://github.com/sudiptacmd/homedroid/discussions/categories/q-a) or chat in [GitHub Discussions](https://github.com/sudiptacmd/homedroid/discussions).
 - 🐛 [Report a bug](https://github.com/sudiptacmd/homedroid/issues/new?template=bug_report.yml).
-- 📱 [Share your phone](https://github.com/sudiptacmd/homedroid/issues/new?template=phone_report.yml).
-- 💡 [Suggest an app or feature](https://github.com/sudiptacmd/homedroid/issues/new?template=feature_request.yml).
+- 📱 [Share your phone](https://github.com/sudiptacmd/homedroid/discussions/categories/phones-benchmarks).
+- 📦 [Request a module](https://github.com/sudiptacmd/homedroid/discussions/categories/module-requests), or upvote an existing request.
+- 💡 [Suggest a feature](https://github.com/sudiptacmd/homedroid/issues/new?template=feature_request.yml).
+- 🌍 [Help translate](https://github.com/sudiptacmd/homedroid/discussions/categories/translations).
 - 🛠️ Add apps to [`apps.json`](app/src/main/assets/apps.json), fix a bug or improve the docs.
   Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 

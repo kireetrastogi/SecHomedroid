@@ -3,7 +3,38 @@
 Thanks for helping. Bug reports from real phones are especially valuable; include the phone
 model, Android version, and the service's log (dashboard → Logs, or `files/logs/` over SFTP).
 
+## Where to post
+
+- **Issues** are for bugs and for changes to Homedroid itself.
+- **[Discussions](https://github.com/sudiptacmd/homedroid/discussions)** are for everything else:
+  - [Q&A](https://github.com/sudiptacmd/homedroid/discussions/categories/q-a) for setup help;
+  - [Module requests](https://github.com/sudiptacmd/homedroid/discussions/categories/module-requests) for new apps; upvote an existing request instead of opening a new one;
+  - [Phones & benchmarks](https://github.com/sudiptacmd/homedroid/discussions/categories/phones-benchmarks) for reports from your phone;
+  - [Translations](https://github.com/sudiptacmd/homedroid/discussions/categories/translations) to coordinate a language before you open a pull request (see [`docs/i18n.md`](docs/i18n.md)).
+- Pull requests that add a module should link the request they implement.
+
 ## Development setup
+
+### Dashboard changes without a phone
+
+For dashboard-only work, run the mock server from the repository root with Node.js:
+
+```sh
+node tests/dashboard-mock/server.cjs
+```
+
+Open `http://127.0.0.1:8787` and sign in with the mock password `demo`. The
+mock serves the real dashboard with simulated phone responses and requires no
+Android SDK or emulator. To run the dashboard rendering and action tests:
+
+```sh
+node --test tests/dashboard-redesign.test.cjs
+```
+
+See the [dashboard mock guide](tests/dashboard-mock/README.md) for optional
+browser checks. Use the device setup below to verify actual Android behavior.
+
+### Android app setup
 
 1. Install JDK 21+, Go, the Android SDK and NDK; set `ANDROID_NDK_HOME`.
 2. `native/build-all.sh` builds the bundled binaries into `app/src/main/jniLibs/` (ignored by git).
@@ -92,6 +123,15 @@ A single-process app runs in Alpine:
 A multi-process app can run container images (see `immich` in `apps.json`). Use `images`,
 `services` and `arches`; `binds` take `@data/<dir>` (kept in the app's data folder) or
 `@storage` (the user's chosen location), and env values may use `{{secret}}`.
+
+Catalog apps are isolated by default under `Supervisor.reconcile`: installing, uninstalling,
+enabling, disabling, updating, or clearing an app normally cycles only the affected process(es)
+without restarting unrelated modules or core services. Keep `run`, `env`, `binds`, and persisted
+secrets (`{{secret}}`) deterministic so unrelated reconciles normally leave the app running
+(exception: adding/removing storage volumes or changing All Files Access alters every `proot` `-b`
+mount flag, so the next reconcile restarts all `proot` daemons). Multi-service apps (`services`),
+apps sharing `storageShared`, and `apk` apps during `apk` updates (single update or `Update all`)
+are grouped automatically — no extra supervisor registration is needed.
 
 Things that don't work in an Android app sandbox, and how the catalog works around them:
 

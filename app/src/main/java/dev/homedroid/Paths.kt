@@ -38,12 +38,17 @@ class Paths(ctx: Context) {
 
     fun ensure() {
         for (dir in listOf(bin, etc, logs, www, authorizedKeys.parentFile!!)) dir.mkdirs()
-        // nativeLibraryDir changes on every app update, so always recreate the links.
+        // nativeLibraryDir changes on app updates; leave matching symlinks untouched and swap changed ones atomically.
         for ((name, lib) in TOOLS) {
             val link = File(bin, name)
-            link.delete()
             try {
-                Os.symlink(exe(lib), link.path)
+                PathsCore.ensureSymlink(
+                    link = link,
+                    target = exe(lib),
+                    readLink = { path -> try { Os.readlink(path) } catch (_: ErrnoException) { null } },
+                    createLink = { target, path -> Os.symlink(target, path) },
+                    rename = { from, to -> Os.rename(from, to) },
+                )
             } catch (_: ErrnoException) {
             }
         }
@@ -55,10 +60,10 @@ class Paths(ctx: Context) {
 
     /**
      * Startup file for interactive SSH shells (mksh reads $ENV). Defines `alpine`, which opens
-     * a shell inside Alpine, keeps a history of typed commands, then sources the user's own
-     * ~/.mkshrc.
+     * a shell inside Alpine, keeps a history of typed commands (unless [history] is off: logs
+     * kept in memory only), then sources the user's own ~/.mkshrc.
      */
-    fun writeShellRc(alpineShell: String?, alpineRun: String?) {
+    fun writeShellRc(alpineShell: String?, alpineRun: String?, history: Boolean = !LogStore.memoryOnly) {
         val missing = "echo \"Alpine is not installed yet: install an app from the Apps screen.\""
         trimHistory()
         shellRc.writeText(
@@ -66,7 +71,7 @@ class Paths(ctx: Context) {
                 // A function rather than an alias, so `ssh phone torrent …` works too.
                 "alias tailscale='tailscale --socket=${File(root, "tailscale/tailscaled.sock").path}'\n" +
                 "torrent() { ${alpineRun?.let { "$it /usr/local/bin/torrent \"\$@\"" } ?: missing}; }\n" +
-                HISTORY_HOOK +
+                (if (history) HISTORY_HOOK else "") +
                 "[ -f \"\$HOME/.mkshrc\" ] && . \"\$HOME/.mkshrc\"\n"
         )
     }

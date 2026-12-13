@@ -1,12 +1,12 @@
 # Homedroid: an old Android phone as a home server
 
-Version: 1.1.0
-Last updated: 2026-12-08
+Version: 1.2.0
+Last updated: 2026-12-10
 Author: Sudipta Goswami
 Website: https://homedroid.seltiv.com/
 Source: https://github.com/sudiptacmd/homedroid
 License: https://github.com/sudiptacmd/homedroid/blob/main/LICENSE (GPL-3.0)
-Downloads: https://github.com/sudiptacmd/homedroid/releases/tag/v1.1.0
+Downloads: https://github.com/sudiptacmd/homedroid/releases/tag/v1.2.0
 
 Homedroid is an Android home server app that runs without root or Termux. Install one APK, start the server, and open the web dashboard from a browser. The phone runs the services; the browser manages them.
 
@@ -16,7 +16,7 @@ Android 8+ (API 26). APKs: arm64-v8a, armeabi-v7a, x86_64 and universal. A 64-bi
 ## Phone app languages
 The phone app defaults to English. Settings → Language offers Português (Brasil) and System default to follow the phone. Overview, Settings, app lock and shared navigation are localized. The public homepage and FAQ have English and PT-BR routes with a language selector; the web dashboard, Dock, widgets, app library and other help pages remain English. Localization coverage and contribution rules: https://github.com/sudiptacmd/homedroid/blob/main/docs/i18n.md
 
-## What changed in 1.1.0
+## What changed in 1.2.0
 Android 9 is supported. Direct Share accepts up to 32 files at once and uses temporary browser disk storage for large transfers over trusted HTTPS in Safari. filex adds file requests, share links and WebDAV on port 5212. Minecraft (Paper) hosts Java Edition 1.21.4 on TCP 25565. The Windows 10 companion starts without the Windows 11 virtual-camera API.
 
 ## What changed in 0.9.6.1 to 0.9.8.1
@@ -67,6 +67,7 @@ Typical memory while running and CPU while busy (idle figures measured on an emu
 - n8n: memory 400–650 MB, CPU medium. About 400 MB idle; rises while running workflows and code nodes.
 - Romm: memory 450–800 MB, CPU medium. MariaDB and the Python processes stay resident; scraping a new library keeps a core busy for a while.
 - Fireshare: memory 200–400 MB, CPU medium. About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while.
+- OpenTubeX Sync: memory 20–40 MB, CPU low. About 21 MB idle; a sync uses a little CPU for a moment.
 
 ## Installing other Linux software
 Homedroid includes Alpine Linux. In the dashboard, open Terminal, choose Alpine Linux and install packages with apk (for example apk add python3 git); over SSH, run alpine first. Packages persist across restarts and Homedroid updates. Video: https://homedroid.seltiv.com/#packages
@@ -89,6 +90,7 @@ filex: 5212 (web UI, login shown on its card; WebDAV at /dav/Files/). File shari
 n8n: 5678 (64-bit phones; visual workflow automation with SQLite). Initial owner login (admin@homedroid.local and a generated password) is seeded before port 5678 opens and shown under Connection details. Use on a trusted network or behind HTTPS via Domains or a tunnel for public webhooks and OAuth callbacks.
 Romm: 8095 (64-bit phones; ROM library with MariaDB and a cache inside the module). Put games in the Game library folder (the module's /romm/library), one folder per platform, then scan from Romm. The first visit creates the administrator account; there is no default password.
 Fireshare: 8010 (64-bit phones; game clips and videos as a browsable gallery). Put files in the Video library folder (the module's /videos); they are rescanned every 15 minutes and thumbnails are generated. Sign in as admin with the generated password shown under Connection details. Transcoding stays off.
+OpenTubeX Sync: 8180 (sync server for OpenTubeX; subscriptions, playlists, watch history and settings, encrypted by the app before upload). In OpenTubeX, set the sync server to http://<phone address>:8180 and register; anyone who reaches the port can register, so keep it on a trusted network or behind HTTPS via Domains or a tunnel. The server sends the first five characters of a new password's SHA-1 hash to Have I Been Pwned and checks submitted channel and video details against YouTube. Before database migrations in an update, the server copies its SQLite database to db.sqlite.pre-migration-<version>.
 Wi-Fi repeater: HTTP/HTTPS proxy 8282, PAC 8283, SOCKS5 8284 on the Wi-Fi Direct network, normally 192.168.49.1.
 Cluster: mutual TLS on 8801. Pair phones, manage services, move apps/data and copy files. No automatic general app failover.
 Homedroid Desktop: local control page 127.0.0.1:8891, MJPEG stream /stream. The computer connects to the phone on 8800.
@@ -97,7 +99,7 @@ Network tools: discovery, ping, traceroute, DNS, nmap, HTTP checks, whois, iperf
 Remote access: Tailscale private access or Cloudflare Tunnel public HTTPS. Both work behind CGNAT without router port forwarding.
 
 ## Setup
-1. Install the APK: Download the 1.1.0 APK for your phone. Allow installation from your browser or file manager, then open Homedroid.
+1. Install the APK: Download the 1.2.0 APK for your phone. Allow installation from your browser or file manager, then open Homedroid.
 2. Start the server: Tap Start server. Copy the dashboard address and find the password under Dashboard login.
 3. Open the dashboard: On the same trusted network, open http://<phone-ip>:8800 in a browser and sign in. Install only the modules you need.
 4. Let Android keep it running: Allow background battery use. Follow the in-app guidance for vendor battery savers and Android 12+ process limits. Keep the phone cool.
@@ -167,7 +169,7 @@ https://github.com/sudiptacmd/homedroid/blob/main/docs/guides/mail.md
 https://github.com/sudiptacmd/homedroid/blob/main/docs/guides/wifi-repeater.md
 https://github.com/sudiptacmd/homedroid/blob/main/desktop/README.md
 https://github.com/sudiptacmd/homedroid/blob/main/docs/desktop-protocol.md
-https://github.com/sudiptacmd/homedroid/blob/main/docs/releases/v1.1.0.md
+https://github.com/sudiptacmd/homedroid/blob/main/docs/releases/v1.2.0.md
 
 Screenshots: phone captures from an emulator and actual dashboard UI with mock API data. They are demonstrations, not hardware benchmarks.
 

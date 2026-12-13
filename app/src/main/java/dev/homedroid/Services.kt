@@ -3,9 +3,6 @@ package dev.homedroid
 import android.content.Context
 import java.io.File
 
-/** A daemon to supervise: its argv, extra environment and, if not the home folder, its working directory. */
-class Spec(val name: String, val command: List<String>, val env: Map<String, String> = emptyMap(), val workdir: File? = null)
-
 object Services {
     private const val WAIT_FOR_DIR =
         "[ -d \"\$1\" ] && [ -w \"\$1\" ] || " +
@@ -60,7 +57,7 @@ object Services {
                     "-hostkey", p.hostKey.path,
                     "-authorized-keys", p.authorizedKeys.path,
                     "-home", p.home.path,
-                    "-session-log", p.sessionLog.path,
+                ) + LogStoreCore.sshdSessionLogArgs(p.sessionLog.path, c.memoryOnlyLogs) + listOf(
                     "-terminal-listen", "127.0.0.1:${Terminal.port(c.sshPort)}",
                 ),
                 mapOf("HOMEDROID_TERMINAL_TOKEN" to Terminal.token),

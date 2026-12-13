@@ -148,12 +148,12 @@ h2 { font-size: calc(12px * var(--fs)); font-weight: 650; color: var(--muted); t
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge.plain::before { display: none; }
 .badge.running { background: var(--ok-soft); color: var(--ok); }
-.badge.starting, .badge.building { background: var(--warn-soft); color: var(--warn); }
-.badge.starting::before, .badge.building::before { animation: pulse 1.2s ease-in-out infinite; }
+.badge.starting, .badge.stopping, .badge.building { background: var(--warn-soft); color: var(--warn); }
+.badge.starting::before, .badge.stopping::before, .badge.building::before { animation: pulse 1.2s ease-in-out infinite; }
 .badge.backoff, .badge.failed { background: var(--bad-soft); color: var(--bad); }
 @keyframes pulse { 50% { opacity: .25; } }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
-.dot.running { background: var(--ok); } .dot.starting { background: var(--warn); } .dot.backoff { background: var(--bad); }
+.dot.running { background: var(--ok); } .dot.starting, .dot.stopping { background: var(--warn); } .dot.backoff { background: var(--bad); }
 
 .switch { position: relative; width: 38px; height: 22px; border-radius: 99px; border: 0; background: var(--line-2); cursor: pointer; flex: none; transition: background .15s; padding: 0; }
 .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
@@ -1485,6 +1485,8 @@ html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color
       <form class="card pad ipcam-stack" id="settingsForm">
         <label class="check"><input id="settingsAutostart" type="checkbox" style="width:auto"> Start server when the phone boots</label>
         <div class="hint">IPCam access must be enabled on the phone after each restart.</div>
+        <label class="check"><input id="settingsMemoryLogs" type="checkbox" style="width:auto" aria-describedby="memoryLogsHelp"> <span id="memoryLogsLabel">Keep logs in memory only</span></label>
+        <div class="hint" id="memoryLogsHelp">Spares the phone's storage. Service, install, SSH and web access logs are lost when the server restarts. Changing this restarts SSH.</div>
         <h2>Connections</h2>
         <div class="ai-row">
           <label class="field">SSH port<input id="settingsSshPort" type="number" min="1024" max="65535" step="1" required aria-describedby="sshPortHelp"><span class="hint" id="sshPortHelp">1024–65535. Changing this restarts SSH; reconnect with the new port.</span></label>
@@ -1528,7 +1530,7 @@ html[data-skin^="el-capitane"] * { scrollbar-width: thin; scrollbar-color: color
       <div class="card pad ipcam-stack" id="updateBox"><div class="skeleton" style="width:40%"></div></div>
       <h2 id="diagTitle">Diagnostics</h2>
       <div class="card pad ipcam-stack" id="diagBox">
-        <div class="hint" id="diagHint">A report with logs for bug reports. Passwords, keys and tokens are removed; check it before sharing.</div>
+        <div class="hint" id="diagHint">A report with logs for bug reports. Passwords, keys, tokens, public IP addresses, emails and device IDs are removed; check it before sharing.</div>
         <div class="row ipcam-actions">
           <button class="btn primary" type="button" id="diagCopyBtn" data-act="diagCopy">Copy report</button>
           <button class="btn" type="button" id="diagDownloadBtn" data-act="diagDownload">Download</button></div>
@@ -2523,8 +2525,9 @@ function spark(series, max, cls = ['']) {
 const rate = b => b < 1024 ? b + ' B/s' : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' KB/s' : (b / 1048576).toFixed(1) + ' MB/s';
 // ---- Modules ---------------------------------------------------------------------------
 const MODULE_LOGOS = new Set([
-  'adguard', 'audiobookshelf', 'filex', 'fireshare', 'homeassistant', 'immich', 'jellyfin', 'mosquitto', 'prowlarr',
-  'qbittorrent', 'radarr', 'romm', 'seerr', 'sonarr', 'stalwart', 'syncthing', 'tailscale', 'vaultwarden',
+  'adguard', 'audiobookshelf', 'filex', 'fireshare', 'homeassistant', 'immich', 'jellyfin', 'mosquitto',
+  'opentubex-sync', 'prowlarr', 'qbittorrent', 'radarr', 'romm', 'seerr', 'sonarr', 'stalwart', 'syncthing',
+  'tailscale', 'vaultwarden',
 ]);
 const MODULE_GLYPHS = new Map([
   ['ai', 'sparkle'], ['aria2', 'download'], ['camera', 'camera'], ['n8n', 'flow'], ['network', 'net'],
@@ -2628,6 +2631,11 @@ const localizedModules = {
     en: {description: 'Share game clips and videos as a browsable gallery. Fireshare scans a videos folder, makes thumbnails, and serves public links, tags and game pages. Sign in with the admin password under Connection details and change it after the first sign-in.', note: 'About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while.'},
     'pt-BR': {description: 'Compartilhe clipes de jogos e vídeos em uma galeria navegável. O Fireshare analisa uma pasta de vídeos, cria miniaturas e serve links públicos, tags e páginas de jogos. Entre com a senha de administrador em Dados de conexão e troque-a após o primeiro acesso.', note: 'Cerca de 200 MB ocioso; criar miniaturas e prévias transcodificadas após um envio usa um núcleo por um tempo.'},
     ar: {description: 'شارك مقاطع اللعب والفيديو في معرض يمكن تصفّحه. يفحص Fireshare مجلد الفيديو، وينشئ صورًا مصغّرة، ويقدّم روابط عامة ووسومًا وصفحات للألعاب. سجّل الدخول بكلمة مرور المسؤول الظاهرة في بيانات الاتصال وغيّرها بعد أول دخول.', note: 'نحو 200 MB في وضع الخمول؛ ويستهلك إنشاء الصور المصغّرة والمعاينات المحوّلة نواة معالجة لبعض الوقت.'},
+  },
+  'opentubex-sync': {
+    en: {description: 'Sync server for OpenTubeX. Keeps subscriptions, playlists, watch history and settings in step across your devices; the app encrypts them before they leave the device. In OpenTubeX, set the sync server to this phone\'s address on port 8180, for example http://192.168.1.20:8180, and create an account.', note: 'About 21 MB idle; a sync uses a little CPU for a moment.'},
+    'pt-BR': {description: 'Servidor de sincronização para o OpenTubeX. Mantém inscrições, playlists, histórico e configurações iguais em todos os seus aparelhos; o app criptografa os dados antes que saiam do aparelho. No OpenTubeX, defina o servidor de sincronização como o endereço deste celular na porta 8180, por exemplo http://192.168.1.20:8180, e crie uma conta.', note: 'Cerca de 21 MB ocioso; uma sincronização usa um pouco de CPU por um instante.'},
+    ar: {description: 'خادم مزامنة لتطبيق OpenTubeX. يُبقي الاشتراكات وقوائم التشغيل وسجل المشاهدة والإعدادات متطابقة على جميع أجهزتك؛ ويشفّرها التطبيق قبل أن تغادر الجهاز. في OpenTubeX، اضبط خادم المزامنة على عنوان هذا الهاتف والمنفذ 8180، مثل http://192.168.1.20:8180، ثم أنشئ حسابًا.', note: 'نحو 21 MB في وضع الخمول؛ وتستخدم المزامنة قليلًا من المعالج لبرهة.'},
   },
 };
 const APP_LOGIN_COPY = {
@@ -3473,7 +3481,7 @@ function modCard(x) {
   const localized = localizedModules[x.id]?.[locale];
   const loginCopy = APP_LOGIN_COPY[locale] || APP_LOGIN_COPY.en;
   const notice = localizeModuleNotice(x, locale);
-  const state = !x.installed ? '<span class="badge plain">Not installed</span>' : !x.enabled ? '<span class="badge">off</span>' : badge(x.state, x.restarts);
+  const state = !x.installed ? '<span class="badge plain">Not installed</span>' : x.state === 'stopping' ? badge(x.state, x.restarts) : !x.enabled ? '<span class="badge">off</span>' : badge(x.state, x.restarts);
   const chips = [];
   if (x.port) chips.push(`<span class="chip">${icon('port')}Port ${x.port}</span>`);
   if (x.id === 'minecraft' && x.installed && x.server?.version) chips.push(`<span class="chip">${icon('sparkle')}Paper ${esc(x.server.version)} · Java ${esc(x.server.javaMajor ?? 25)}</span>`);
@@ -4895,7 +4903,9 @@ async function renderAi() {
   const where = s.device === 'cpu' ? 'CPU' : s.device === 'gpu' ? (gpus[0]?.name || 'CPU (no working GPU)') : bm ? ((bm.gpu?.tg || 0) > (bm.cpu?.tg || 0) ? bm.gpu.name : 'CPU') + ' (fastest)' : 'CPU (run the benchmark to compare)';
   const fromFile = `<button class="btn ghost sm" data-act="aiRuntimeFile" title="For testing a build before its release">Install from a file…</button>`;
   setHTML($('#aiLocalStatus'), !s.localSupported
-    ? `<div class="notice">${icon('alert')}<span>Models can't run on this phone's CPU in this build. Connect a cloud service below; everything else works.</span></div>`
+    ? `<div class="notice">${icon('alert')}<span>${s.localUnsupported === 'android'
+      ? 'Models on this phone need Android 10 or newer. Connect a cloud service below; everything else works.'
+      : "Models can't run on this phone's CPU in this build. Connect a cloud service below; everything else works."}</span></div>`
     : !s.runtimeInstalled
       ? `<div class="notice info wrap">${icon('download')}<span>Install llama.cpp to run models on this phone, on its GPU where it can (a ${bytes(s.runtimeBytes)} download).</span><button class="btn primary sm" data-act="aiRuntime">Install</button>${fromFile}</div>`
       : `${s.runtimeOutdated ? `<div class="notice info wrap" style="margin-bottom:10px">${icon('sparkle')}<span>This Homedroid version comes with a newer llama.cpp.</span><button class="btn primary sm" data-act="aiRuntime">Update</button>${fromFile}</div>` : ''}
@@ -9048,9 +9058,9 @@ registerPage('battery', renderBattery, 5000);
 // ---- Diagnostics -----------------------------------------------------------------------
 // A redacted plain-text report (GET /api/diagnostics, built by DiagnosticsCore.kt) for bug reports. The copy follows the browser language.
 const diagnosticsCopy = {
-  en: {title: 'Diagnostics', hint: 'A report with logs for bug reports. Passwords, keys and tokens are removed; check it before sharing.', copy: 'Copy report', download: 'Download', copied: 'Report copied', downloaded: 'Report downloaded', logsCopy: 'Copy diagnostics'},
-  'pt-BR': {title: 'Diagnóstico', hint: 'Um relatório com logs para relatos de problemas. Senhas, chaves e tokens são removidos; confira antes de compartilhar.', copy: 'Copiar relatório', download: 'Baixar', copied: 'Relatório copiado', downloaded: 'Relatório baixado', logsCopy: 'Copiar diagnóstico'},
-  ar: {title: 'التشخيص', hint: 'تقرير يتضمن السجلات لإرفاقه ببلاغات الأخطاء. تتم إزالة كلمات المرور والمفاتيح والرموز؛ راجعه قبل مشاركته.', copy: 'نسخ التقرير', download: 'تنزيل', copied: 'تم نسخ التقرير', downloaded: 'تم تنزيل التقرير', logsCopy: 'نسخ التشخيص'},
+  en: {title: 'Diagnostics', hint: 'A report with logs for bug reports. Passwords, keys, tokens, public IP addresses, emails and device IDs are removed; check it before sharing.', copy: 'Copy report', download: 'Download', copied: 'Report copied', downloaded: 'Report downloaded', logsCopy: 'Copy diagnostics'},
+  'pt-BR': {title: 'Diagnóstico', hint: 'Um relatório com logs para relatos de problemas. Senhas, chaves, tokens, endereços IP públicos, e-mails e IDs de dispositivo são removidos; confira antes de compartilhar.', copy: 'Copiar relatório', download: 'Baixar', copied: 'Relatório copiado', downloaded: 'Relatório baixado', logsCopy: 'Copiar diagnóstico'},
+  ar: {title: 'التشخيص', hint: 'تقرير يتضمن السجلات لإرفاقه ببلاغات الأخطاء. تتم إزالة كلمات المرور والمفاتيح والرموز وعناوين IP العامة وعناوين البريد الإلكتروني ومعرّفات الأجهزة؛ راجعه قبل مشاركته.', copy: 'نسخ التقرير', download: 'تنزيل', copied: 'تم نسخ التقرير', downloaded: 'تم تنزيل التقرير', logsCopy: 'نسخ التشخيص'},
 };
 const diagLocale = moduleConnectionLocale(), diagText = diagnosticsCopy[diagLocale] || diagnosticsCopy.en;
 function diagChrome() {
@@ -9075,6 +9085,22 @@ async function diagnosticsDownload() {
     toast(diagText.downloaded);
   } catch (e) { toast(e.message, true); }
 }
+
+// ---- Log storage -----------------------------------------------------------------------
+// The "Keep logs in memory only" checkbox in Settings (memoryOnlyLogs in /api/settings, issue #146).
+// The copy follows the browser language, like Diagnostics.
+const logStorageCopy = {
+  en: {label: 'Keep logs in memory only', hint: "Spares the phone's storage. Service, install, SSH and web access logs are lost when the server restarts. Changing this restarts SSH."},
+  'pt-BR': {label: 'Manter logs só na memória', hint: 'Poupa o armazenamento do celular. Logs de serviços, instalações, SSH e acessos web se perdem quando o servidor reinicia. Alterar isto reinicia o SSH.'},
+  ar: {label: 'الاحتفاظ بالسجلات في الذاكرة فقط', hint: 'يقلّل الكتابة على تخزين الهاتف. تُفقد سجلات الخدمات والتثبيت وSSH والوصول إلى الويب عند إعادة تشغيل الخادم. يؤدي تغيير هذا الخيار إلى إعادة تشغيل SSH.'},
+};
+function logStorageChrome() {
+  const locale = logStorageCopy[moduleConnectionLocale()] ? moduleConnectionLocale() : 'en', text = logStorageCopy[locale];
+  for (const [id, key] of [['memoryLogsLabel', 'label'], ['memoryLogsHelp', 'hint']]) {
+    const el = $('#' + id); el.textContent = text[key]; el.lang = locale; el.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  }
+}
+logStorageChrome();
 
 // ---- IPCam and settings ----------------------------------------------------------------
 function syncCameraNavigation(settings) {
@@ -9101,6 +9127,7 @@ async function renderSettings() {
     const data = await api('settings');
     connectionSettings = data;
     if (!settingsDirty.has('settingsAutostart')) $('#settingsAutostart').checked = data.autostart;
+    if (!settingsDirty.has('settingsMemoryLogs')) $('#settingsMemoryLogs').checked = !!data.memoryOnlyLogs;
     if (!settingsDirty.has('settingsSshPort')) $('#settingsSshPort').value = data.sshPort || 8022;
     if (!settingsDirty.has('settingsAppsDns')) $('#settingsAppsDns').value = data.appsDns || '';
     $('#settingsConnections').textContent = `Dashboard: ${data.dashboardPort} · SSH: ${data.sshPort} · Web hosting: ${data.webPort}`;
@@ -9116,7 +9143,7 @@ $('#settingsForm').onsubmit = async e => {
   }
   $('#saveSettings').disabled = true;
   try {
-    await api('settings', {method: 'POST', body: {autostart: $('#settingsAutostart').checked, sshPort: Number($('#settingsSshPort').value), appsDns: $('#settingsAppsDns').value.trim(), password, currentPassword: $('#currentPassword').value}});
+    await api('settings', {method: 'POST', body: {autostart: $('#settingsAutostart').checked, memoryOnlyLogs: $('#settingsMemoryLogs').checked, sshPort: Number($('#settingsSshPort').value), appsDns: $('#settingsAppsDns').value.trim(), password, currentPassword: $('#currentPassword').value}});
     $('#currentPassword').value = ''; $('#newPassword').value = ''; $('#confirmPassword').value = '';
     settingsDirty.clear(); settingsLoaded = false; await renderSettings();
     $('#settingsMessage').textContent = password ? 'Settings saved. Other sessions have been signed out. The phone now shows the new password.' : 'Settings saved';

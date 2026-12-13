@@ -25,6 +25,7 @@ class SettingsActivity : MobileActivity() {
     private lateinit var autostart: MobileUi.SwitchRow
     private lateinit var twoFactorRow: MobileUi.ListRow
     private val twoFactor by lazy { TwoFactor(this) }
+    private lateinit var memoryLogs: MobileUi.SwitchRow
     private lateinit var ssh: MobileUi.SwitchRow
     private lateinit var sshPort: MobileUi.ListRow
     private lateinit var web: MobileUi.SwitchRow
@@ -102,6 +103,10 @@ class SettingsActivity : MobileActivity() {
         val server = design.group(page, getString(R.string.settings_server))
         autostart = design.switchRow(Icon.Power, getString(R.string.settings_start_on_boot), getString(R.string.settings_start_on_boot_body), cfg.autostart) { cfg.autostart = it }
         server.item(autostart.view)
+        memoryLogs = design.switchRow(Icon.Logs, getString(R.string.settings_memory_logs), getString(R.string.settings_memory_logs_body), cfg.memoryOnlyLogs) {
+            ServerService.applyLogStorage(this, it)
+        }
+        server.item(memoryLogs.view)
 
         // Services & connections
         val services = design.group(page, getString(R.string.settings_services), getString(R.string.settings_services_body))
@@ -232,6 +237,7 @@ class SettingsActivity : MobileActivity() {
         standbyAfter.setVisible(cfg.burnInProtection)
         standbyAfter.setValue(getString(R.string.settings_minutes_short, cfg.standbyMinutes))
         autostart.set(cfg.autostart, animate = false)
+        memoryLogs.set(cfg.memoryOnlyLogs, animate = false)
         ssh.set(cfg.sshEnabled, animate = false)
         ssh.row.setSupporting(getString(R.string.settings_ssh_support, cfg.sshPort))
         sshPort.setValue(cfg.sshPort.toString())
@@ -348,7 +354,7 @@ class SettingsActivity : MobileActivity() {
         s.done(); s.show()
     }
 
-    private fun applyServices() { if (ServerService.active) ServerService.restart(this) }
+    private fun applyServices() { if (ServerService.active) ServerService.reconcile(this) }
 
     private fun saved(message: String = getString(R.string.common_saved)) = design.snackbar(if (ServerService.active) getString(R.string.common_saved_restarting, message) else message)
 
@@ -371,7 +377,7 @@ class SettingsActivity : MobileActivity() {
             if (value != cfg.sshPort) {
                 if (!portFree(value) || Deploys(this, Paths(this)).usesPort(value)) { port.error(getString(R.string.settings_port_taken, value)); return@save false }
                 cfg.sshPort = value
-                if (cfg.sshEnabled && ServerService.active) ServerService.restart(this)
+                if (cfg.sshEnabled && ServerService.active) ServerService.reconcile(this)
                 design.snackbar(getString(R.string.settings_ssh_port_changed, value) + if (cfg.sshEnabled && ServerService.active) getString(R.string.settings_restarting_suffix) else ".")
             }
             bind(); true
@@ -415,7 +421,15 @@ class SettingsActivity : MobileActivity() {
             host.error(null)
             val value = host.value.trim().lowercase()
             if (!PhoneSettings.validHostname(value)) { host.error(getString(R.string.settings_hostname_error)); false }
-            else { cfg.tailscaleHostname = value; cfg.tailscaleAuthKey = key.value.trim(); applyServices(); saved(); true }
+            else {
+                cfg.tailscaleHostname = value; cfg.tailscaleAuthKey = key.value.trim()
+                if (ServerService.active && cfg.tailscaleEnabled) {
+                    val appCtx = applicationContext
+                    Thread({ runCatching { Tailscale(Paths(appCtx), Config(appCtx)).apply() } }, "tailscale-up")
+                        .apply { isDaemon = true; start() }
+                }
+                design.snackbar(getString(R.string.common_saved)); bind(); true
+            }
         }
         save
     }

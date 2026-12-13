@@ -8,7 +8,7 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(22, catalog.size)
+        assertEquals(23, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
@@ -115,6 +115,8 @@ class AppsTest {
             server.binds.toMap(),
         )
 
+        // No armv7 wheels for Alpine's Python 3.14 on HA's wheel index: every dependency would build from source (#177).
+        assertEquals(listOf("arm64", "amd64"), byId.getValue("homeassistant").arches)
         val ha = byId.getValue("homeassistant").update
         assertEquals("pypi", ha.kind)
         assertEquals("homeassistant", ha.packageName)
@@ -196,6 +198,18 @@ class AppsTest {
             fireshareApi.run!!.joinToString(" ").contains("--worker-tmp-dir /tmp"))
         val fireshareWeb = fireshare.services.single { it.name == "web" }
         assertEquals(fireshare.port.toString(), fireshareWeb.env["FIRESHARE_PORT"])
+
+        val sync = byId.getValue("opentubex-sync")
+        assertFalse(sync.openable)
+        assertEquals(listOf("arm64", "amd64"), sync.arches)
+        assertTrue(sync.images.getValue("server").startsWith("ghcr.io/opentubex/sync-server:latest-sqlite@sha256:"))
+        assertEquals("oci", sync.update.kind)
+        assertEquals(listOf("opentubex-sync-server"), sync.serviceNames)
+        val syncSvc = sync.services.single()
+        assertTrue("Caddy always owns 8080, the server's default port", sync.port != 8080)
+        assertEquals(sync.port.toString(), syncSvc.env["PORT"])
+        assertEquals(listOf("@data/db" to "/app/data"), syncSvc.binds)
+        assertTrue("the database must live in the bound data folder", syncSvc.env.getValue("DATABASE_URL").startsWith("/app/data/"))
     }
 
     @Test fun omitsUpdateFallsBackToOciOrManual() {

@@ -10,7 +10,7 @@ async function waitFor(get, ok, ms = 3000) {
   return v;
 }
 async function fixture(t) {
-  const logs = [], server = createMockServer({log: s => logs.push(s), delayMs: 15, jobStepMs: 1});
+  const logs = [], server = createMockServer({log: s => logs.push(s), delayMs: 15, jobStepMs: 1, stopMs: 80});
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -155,6 +155,20 @@ test('mock reads every dashboard page with Kotlin-shaped fixtures and independen
   assert.equal((await f.request(remote + 'settings')).data.sshPort, 2223);
   assert.equal((await f.request('settings')).data.sshPort, 8022);
   assert.equal((await f.request(`nodes/${members[1].id}/status`)).status, 502);
+});
+test('mock validates and persists the memory-only logs setting (off by default)', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.request('settings')).data.memoryOnlyLogs, false);
+  for (const memoryOnlyLogs of ['true', 1, null]) assert.equal((await f.request('settings', 'POST', {memoryOnlyLogs})).status, 400);
+  assert.equal((await f.request('settings')).data.memoryOnlyLogs, false);
+  assert.equal((await f.request('settings', 'POST', {memoryOnlyLogs: true})).status, 200);
+  assert.equal((await f.request('settings')).data.memoryOnlyLogs, true);
+  assert.equal((await f.request('settings', 'POST', {autostart: false})).status, 200);
+  assert.equal((await f.request('settings')).data.memoryOnlyLogs, true, 'other saves leave it alone');
+  assert.deepEqual((await f.request('domains/logs')).data.entries, [], 'Caddy discards the access log');
+  await f.request('settings', 'POST', {memoryOnlyLogs: false});
+  assert.equal((await f.request('settings')).data.memoryOnlyLogs, false);
+  assert.ok((await f.request('domains/logs')).data.entries.length > 0);
 });
 test('mock validates and persists SSH/DNS settings, including server errors and password sessions', async t => {
   const f = await fixture(t);
@@ -460,6 +474,21 @@ test('romm runs as one card over five supervised processes', async t => {
   assert.equal(mod.hasConnection, false);
   assert.equal(mod.resources.ram, '450–800 MB');
 });
+
+test('opentubex-sync installs as one closed card without a web page or connection details', async t => {
+  const f = await fixture(t);
+  const before = (await f.request('modules')).data.apps.find(a => a.id === 'opentubex-sync');
+  assert.equal(before.installed, false);
+  assert.equal(before.port, 8180);
+  assert.equal(before.openable, false);
+  assert.equal((await f.request('modules/opentubex-sync/install', 'POST')).status, 200);
+  await f.waitFor('job', data => !data.running);
+  await f.waitFor('modules', data => data.apps.find(a => a.id === 'opentubex-sync')?.state === 'running');
+  const mod = (await f.request('modules')).data.apps.find(a => a.id === 'opentubex-sync');
+  assert.deepEqual(mod.services, ['opentubex-sync-server']);
+  assert.equal(mod.hasConnection, false);
+  assert.equal(mod.resources.ram, '20–40 MB');
+});
 test('mock serves a redacted plain-text diagnostics report as a download, for this phone and others', async t => {
   const {base, request} = await fixture(t);
   const get = async (route, auth = true) => fetch(`${base}/api/${route}`, {headers: auth ? {Authorization: 'Bearer demo'} : {}});
@@ -474,6 +503,9 @@ test('mock serves a redacted plain-text diagnostics report as a download, for th
   assert.match(text, /^Homedroid diagnostics\nGenerated: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\n/);
   assert.match(text, /-- sshd: running, 0 restarts --\n {2}\S/);
   assert.doesNotMatch(text, /Bearer demo|password=|rpc-secret/i);
+  assert.match(text, /\nUptime: [^\n]+\nLogs: saved to storage\n/);
+  await request('settings', 'POST', {memoryOnlyLogs: true});
+  assert.match(await (await get('diagnostics')).text(), /\nLogs: memory only\n/);
   const {data: phones} = await request('cluster');
   const other = await get(`nodes/${phones.members[0].id}/diagnostics`);
   assert.equal(other.status, 200);
@@ -1022,4 +1054,29 @@ test('Tailscale app routes are saved per phone, validated, and dropped when an a
   const uninstalled = await f.request('tailscale', 'POST', {appRoutes: {immich: 'funnel', qbittorrent: 'funnel', jellyfin: 'tailnet'}});
   assert.equal(uninstalled.status, 200);
   assert.deepEqual((await f.request('tailscale')).data.appRoutes, {jellyfin: 'tailnet'});
+});
+
+test('mock surfaces transient stopping state while a disabled service exits without disturbing siblings', async t => {
+  const f = await fixture(t);
+  const res = await f.request('modules/jellyfin/disable', 'POST');
+  assert.equal(res.status, 200);
+
+  const midMods = (await f.request('modules')).data;
+  const jfMid = midMods.apps.find(a => a.id === 'jellyfin');
+  assert.equal(jfMid.enabled, false);
+  assert.equal(jfMid.state, 'stopping');
+
+  const midSvcs = (await f.request('services')).data;
+  assert.equal(midSvcs.find(s => s.name === 'jellyfin')?.state, 'stopping');
+  assert.equal(midSvcs.find(s => s.name === 'sshd')?.state, 'running');
+
+  const stoppedMods = await f.waitFor('modules', d => d.apps.find(a => a.id === 'jellyfin')?.state === 'stopped');
+  assert.equal(stoppedMods.apps.find(a => a.id === 'jellyfin')?.enabled, false);
+  const stoppedSvcs = (await f.request('services')).data;
+  assert.equal(stoppedSvcs.find(s => s.name === 'jellyfin'), undefined);
+
+  assert.equal((await f.request('modules/jellyfin/enable', 'POST')).status, 200);
+  const reEnabled = (await f.request('modules')).data.apps.find(a => a.id === 'jellyfin');
+  assert.equal(reEnabled.enabled, true);
+  assert.ok(['starting', 'running'].includes(reEnabled.state));
 });
