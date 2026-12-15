@@ -50,6 +50,7 @@ class Dashboard(private val ctx: Context) {
     private val usbSerial = UsbBridge(ctx)
     private val solver = Solver(ctx, cfg)
     private val wol = WakeOnLan(ctx, cfg)
+    private val ir = IrBlaster(ctx, cfg)
     private val batteryGuard = BatteryGuard(ctx, cfg)
     private val mail = Mail(cfg, apps, alpine)
     private val repeater = WifiRepeater.get(ctx)
@@ -283,6 +284,8 @@ class Dashboard(private val ctx: Context) {
         if (r.path == "/api/login" && r.method == "POST") return login(r)
         if (r.path == "/api/passkey-login/options" && r.method == "POST") return passkeyLoginOptions(r)
         if (r.path == "/api/passkey-login" && r.method == "POST") return passkeyLogin(r)
+        // A viewer session (and no admin one) may only make the read-only requests ViewerAccessCore allows.
+        if (AuthSecurity.sessionTokens(r::cookie).let { t -> t.any(auth::viewerSession) && t.none(auth::session) }) return viewerRoute(r)
         authorized(r)?.let { return it }
         val seg = r.path.removePrefix("/api/").split('/')
         if (seg[0] == "nodes" && seg.size >= 3) return cluster.proxy(r, seg[1], seg.drop(2)) { sessionValid(r) }
@@ -391,6 +394,7 @@ class Dashboard(private val ctx: Context) {
             seg.firstOrNull() == "ai" && seg.getOrNull(1) in setOf("routines", "briefs", "speak") -> routines.handle(r, seg.drop(1))
             seg.firstOrNull() == "ai" -> ai.handle(r, seg.drop(1))
             seg.firstOrNull() == "wol" -> wol.handle(r, seg.drop(1))
+            seg.firstOrNull() == "ir" -> ir.handle(r, seg.drop(1))
             seg.firstOrNull() == "battery-guard" -> batteryGuard.handle(r, seg.drop(1))
             seg.firstOrNull() == "mail" -> mail.handle(r, seg.drop(1))
             seg.firstOrNull() == "repeater" -> repeater.handle(r, seg.drop(1))
@@ -412,6 +416,8 @@ class Dashboard(private val ctx: Context) {
             )
             r.method == "GET" && seg == listOf("diagnostics") -> diagnostics()
             r.method == "GET" && seg == listOf("settings") -> Response.json(settings())
+            r.method == "GET" && seg == listOf("session") -> Response.json(JSONObject().put("role", ViewerAccessCore.ADMIN))
+            r.method == "POST" && seg == listOf("settings", "viewer-password") -> saveViewerPassword(r)
             r.method == "POST" && seg == listOf("settings") -> saveSettings(r)
             r.method == "GET" && seg == listOf("modules") -> {
                 if (r.query["check"] == "1") AppUpdates.maybeCheckAsync(ctx, force = false)
@@ -421,6 +427,7 @@ class Dashboard(private val ctx: Context) {
             r.method == "POST" && seg == listOf("modules", "update-all") -> updateAllModules(r)
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "export" -> exportApp(seg[1], r, peer)
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "connection" -> moduleConnection(seg[1])
+            r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "notice" -> moduleNotice(seg[1])
             r.method == "GET" && seg == listOf("modules", "minecraft", "server") -> minecraftServer()
             r.method == "POST" && seg == listOf("modules", "minecraft", "server") -> minecraftServer(r)
             r.method == "GET" && seg == listOf("modules", "minecraft", "versions") -> minecraftVersions(r)
@@ -479,9 +486,21 @@ class Dashboard(private val ctx: Context) {
             "Too many wrong passwords or tokens, the last from ${r.client}. Logins are refused for ${result.retrySeconds / 60 + 1} minutes.", r.client)
     }
 
-    private fun login(r: Request): Response = synchronized(auth) {
-        val body = r.json()
-        val check = checkLogin(r, body.optString("password"), body.optString("code"))
+    private fun login(r: Request): Response {
+        // Read before taking the lock: a slow body must not stall every other login and session check.
+        val body = r.json(PRE_AUTH_BODY)
+        return loginWith(r, body.optString("password"), body.optString("code"))
+    }
+
+    private fun loginWith(r: Request, password: String, code: String): Response = synchronized(auth) {
+        // The read-only viewer password: under the same attempt limits, but without the two-factor
+        // code, as a viewer session can't change anything (see ViewerAccessCore).
+        if (!passwordMatches(password) && viewerPasswordMatches(password)) {
+            val result = auth.password(r.client) { true }
+            noteLogin(r, result)
+            return if (result.accepted) newSession(r, role = ViewerAccessCore.VIEWER) else authError(result)
+        }
+        val check = checkLogin(r, password, code)
         if (check.needCode) return Response.json(JSONObject().put("error", NEED_CODE).put("needCode", true), 401)
         if (check.result.accepted) newSession(r, loginReply(r))
         else if (check.result.retrySeconds == 0L && twoFactor.enabled) Response.error(401, "Incorrect password or code")
@@ -515,9 +534,14 @@ class Dashboard(private val ctx: Context) {
      * computer proves it holds a key this dashboard saved, after checking a fingerprint, face or
      * screen lock. A refused attempt counts toward the same lockout as a wrong password.
      */
-    private fun passkeyLogin(r: Request): Response = synchronized(auth) {
+    private fun passkeyLogin(r: Request): Response {
         val (origin, rpId) = WebAuthnCore.site(r.headers["origin"], r.headers["host"]) ?: return Response.error(409, PASSKEY_SITE)
-        val b = r.json()
+        // Read before taking the lock, as for a password login.
+        val b = r.json(PRE_AUTH_BODY)
+        return synchronized(auth) { passkeyLoginLocked(r, origin, rpId, b) }
+    }
+
+    private fun passkeyLoginLocked(r: Request, origin: String, rpId: String, b: JSONObject): Response {
         val result = auth.password(r.client) {
             runCatching {
                 val cd = WebAuthnCore.unb64(b.getString("clientDataJSON"))
@@ -530,7 +554,7 @@ class Dashboard(private val ctx: Context) {
             }.getOrDefault(false)
         }
         noteLogin(r, result)
-        if (result.accepted) newSession(r)
+        return if (result.accepted) newSession(r)
         else if (result.retrySeconds > 0) authError(result)
         else Response.error(401, "That passkey wasn't accepted. Log in with the password${if (twoFactor.enabled) " and code" else ""}, and add the passkey again if this keeps happening.")
     }
@@ -639,10 +663,10 @@ class Dashboard(private val ctx: Context) {
         }
     }
 
-    private fun newSession(r: Request, body: JSONObject = JSONObject().put("ok", true)): Response {
-        val token = auth.newSession()
+    private fun newSession(r: Request, body: JSONObject = JSONObject().put("ok", true), role: String = ViewerAccessCore.ADMIN): Response {
+        val token = if (role == ViewerAccessCore.VIEWER) auth.newViewerSession() else auth.newSession()
         return Response.json(
-            body,
+            body.put("role", role),
             headers = mapOf("Set-Cookie" to AuthSecurity.sessionCookie(token, r.secure || AuthSecurity.secureCookie(r.headers))),
         )
     }
@@ -713,6 +737,40 @@ class Dashboard(private val ctx: Context) {
 
     private fun passwordMatches(given: String) = cfg.dashboardPassword.let { pw ->
         pw.isNotEmpty() && MessageDigest.isEqual(given.toByteArray(), pw.toByteArray())
+    }
+
+    private fun viewerPasswordMatches(given: String) =
+        cfg.viewerPasswordHash.let { it.isNotEmpty() && ViewerAccessCore.verifyPassword(given, it) }
+
+    /**
+     * A viewer session: only the read-only GETs in [ViewerAccessCore.allowed], with secrets
+     * removed from the answers. Everything else (including cluster forwarding, terminals and
+     * every other phone's API) is refused here, before any handler runs.
+     */
+    private fun viewerRoute(r: Request): Response {
+        if (!ViewerAccessCore.allowed(r.method, r.path, r.query)) return Response.error(403, "This login is view-only")
+        if (r.method == "POST") return route(r)
+        if (r.path == "/api/session") return Response.json(JSONObject().put("role", ViewerAccessCore.VIEWER))
+        val res = route(r)
+        if (res.status != 200 || res.stream != null || !res.contentType.startsWith("application/json")) {
+            return if (res.status in 400..599 && res.stream == null) res else Response.error(502, "Could not prepare a view-only answer")
+        }
+        val body = ViewerAccessCore.redact(r.path, res.body) ?: return Response.error(502, "Could not prepare a view-only answer")
+        return Response(res.status, body, res.contentType, res.headers)
+    }
+
+    private fun saveViewerPassword(r: Request): Response = synchronized(auth) {
+        val body = r.json()
+        val result = auth.password(r.client) { passwordMatches(body.optString("currentPassword")) }
+        if (!result.accepted) return authError(result, 403)
+        if (body.optBoolean("clear")) {
+            cfg.viewerPasswordHash = ""
+        } else {
+            ViewerAccessCore.passwordError(body.optString("password"), cfg.dashboardPassword)?.let { return Response.error(400, it) }
+            cfg.viewerPasswordHash = ViewerAccessCore.hashPassword(body.optString("password"))
+        }
+        auth.revokeViewerSessions()
+        Response.ok()
     }
 
     // --- views --------------------------------------------------------------------------
@@ -819,6 +877,9 @@ class Dashboard(private val ctx: Context) {
                     }
                 }
             }
+            // Generated logins are masked here: this list is polled every 5 s and relayed to peers. The
+            // real text comes from GET /api/modules/<id>/notice when the user asks for it.
+            if (installed && !cfg.isDisabled(a.id)) apps.fileNotice(a, alpine.root, mask = true)?.let { o.put("notice", it).put("hasLoginNotice", true) }
             o.put("services", jsonArray(a.serviceNames))
             appState(o, a)
         })
@@ -834,6 +895,11 @@ class Dashboard(private val ctx: Context) {
             .put("description", "Wake computers at home from anywhere: the phone sends the magic packet on your network.")
             .put("port", 0).put("kind", "core").put("installed", true).put("enabled", cfg.wolEnabled)
             .put("state", if (cfg.wolEnabled) "ready" else "stopped"))
+        val irAvailable = ir.available
+        core.put(JSONObject().put("id", "ir").put("name", "IR blaster")
+            .put("description", "Send infrared codes from this phone's own emitter, for example from Home Assistant automations. Only on phones with an IR emitter.")
+            .put("port", 0).put("kind", "core").put("installed", true).put("enabled", cfg.irEnabled && irAvailable).put("available", irAvailable)
+            .put("state", if (!irAvailable) "no IR emitter" else if (cfg.irEnabled) "ready" else "stopped"))
         core.put(JSONObject().put("id", "battery").put("name", "Battery guard")
             .put("description", "For a phone that stays plugged in: switches a smart plug so the battery stays between two levels instead of sitting at 100%.")
             .put("port", 0).put("kind", "core").put("installed", true).put("enabled", cfg.batteryGuardEnabled)
@@ -856,12 +922,37 @@ class Dashboard(private val ctx: Context) {
         }
         return JSONObject().put("core", core).put("apps", catalog).put("job", job())
             .put("updateChecking", AppUpdates.checking)
+            .put("alpineMigration", alpineMigrationJson())
+    }
+
+    /**
+     * Whether the next apk update moves Alpine to a newer release branch. Reads only the small
+     * local repositories file (no network, no proot), so it is safe in the polled status.
+     */
+    private fun alpineMigrationJson(): JSONObject {
+        val pending = alpine.migrationPending()
+        val installed = apps.installed()
+        return JSONObject()
+            .put("pending", pending)
+            .put("from", if (pending) alpine.branch() ?: JSONObject.NULL else JSONObject.NULL)
+            .put("to", AlpineBranchCore.TARGET)
+            .put("apkApps", jsonArray(if (pending) installed.filter { it.update.kind == "apk" }.map { it.id } else emptyList()))
+            .put("jumps", jsonArray(if (pending) AlpineBranchCore.bigJumps(installed.map { it.id }) else emptyList()))
+    }
+
+    /** 409 for an update that would migrate Alpine without the user's explicit confirmation. */
+    private fun alpineMigrationRefusal(targets: List<AppDef>, body: JSONObject): Response? {
+        val needs = AlpineBranchCore.confirmationRequired(
+            alpine.migrationPending(), targets.map { it.update.kind }, body.optBoolean(AlpineBranchCore.CONFIRM_FIELD),
+        )
+        return if (needs) Response.error(409, AlpineBranchCore.REFUSED) else null
     }
 
     private fun job() = JSONObject()
         .put("title", Jobs.title ?: JSONObject.NULL)
         .put("running", Jobs.running)
         .put("error", Jobs.error ?: JSONObject.NULL)
+        .put("progress", Jobs.progress?.toJson() ?: JSONObject.NULL)
         .put("log", jsonArray(Jobs.log.tail(200)))
 
     /**
@@ -938,6 +1029,7 @@ class Dashboard(private val ctx: Context) {
             requested,
         )
         if (ids.isEmpty()) return Response.error(409, "No apps have updates available")
+        alpineMigrationRefusal(apps.catalog.filter { it.id in ids }, r.json())?.let { return it }
         ServerService.updateAll(ctx, ids)
         return Response.json(JSONObject().put("ok", true).put("ids", jsonArray(ids)))
     }
@@ -1112,6 +1204,14 @@ class Dashboard(private val ctx: Context) {
             headers = mapOf("Cache-Control" to "no-store"))
     }
 
+    /** The unmasked generated login of a module, read from its files on request (never part of polled status). */
+    private fun moduleNotice(id: String): Response {
+        val app = apps.catalog.firstOrNull { it.id == id && it.noticeFields.isNotEmpty() && apps.isInstalled(it) && !cfg.isDisabled(it.id) }
+            ?: return Response.error(404, "No login details for this module")
+        val text = apps.fileNotice(app, alpine.root) ?: return Response.error(404, "The login has not been generated yet")
+        return Response.json(JSONObject().put("notice", text), headers = mapOf("Cache-Control" to "no-store"))
+    }
+
     private fun moduleAction(id: String, action: String, r: Request): Response {
         if (id == "network") {
             if (action !in setOf("enable", "disable")) return Response.error(400, "Network tools can only be turned on or off")
@@ -1125,6 +1225,10 @@ class Dashboard(private val ctx: Context) {
                 CameraService.stop(ctx)
             }
             return Response.ok()
+        }
+        if (id == "ir") {
+            if (action !in setOf("enable", "disable")) return Response.error(400, "The IR blaster can only be turned on or off")
+            return ir.setEnabled(action == "enable")?.let { Response.error(409, it) } ?: Response.ok()
         }
         if (id == "battery") {
             if (action !in setOf("enable", "disable")) return Response.error(400, "Battery guard can only be turned on or off")
@@ -1178,6 +1282,7 @@ class Dashboard(private val ctx: Context) {
             "install" -> ServerService.install(ctx, app)
             "update" -> {
                 if (!apps.isInstalled(app)) return Response.error(409, "${app.name} isn't installed")
+                alpineMigrationRefusal(listOf(app), r.json())?.let { return it }
                 ServerService.update(ctx, app)
             }
             "remove" -> r.json().let {
@@ -1375,9 +1480,10 @@ class Dashboard(private val ctx: Context) {
         return null
     }
 
-    private fun settings() = JSONObject().put("autostart", cfg.autostart).put("cameraEnabled", cfg.cameraEnabled).put("wolEnabled", cfg.wolEnabled)
+    private fun settings() = JSONObject().put("autostart", cfg.autostart).put("cameraEnabled", cfg.cameraEnabled).put("wolEnabled", cfg.wolEnabled).put("irEnabled", cfg.irEnabled && ir.available)
         .put("dashboardPort", cfg.dashboardPort).put("sshPort", cfg.sshPort).put("webPort", cfg.webPort)
         .put("appsDns", cfg.appsDns).put("memoryOnlyLogs", cfg.memoryOnlyLogs)
+        .put("viewerPasswordSet", cfg.viewerPasswordHash.isNotEmpty())
 
     private fun saveSettings(r: Request): Response = synchronized(auth) {
         val body = r.json()
@@ -1387,6 +1493,9 @@ class Dashboard(private val ctx: Context) {
             if (!result.accepted) return authError(result, 403)
             if (password.length !in 12..128 || password.any { it.isISOControl() }) {
                 return Response.error(400, "Use 12–128 characters without control characters")
+            }
+            if (ViewerAccessCore.clashesWithViewer(password, cfg.viewerPasswordHash)) {
+                return Response.error(400, "The dashboard password must differ from the viewer password")
             }
         }
         if (body.has("autostart") && body.opt("autostart") !is Boolean) return Response.error(400, "Invalid startup preference")
@@ -1547,6 +1656,7 @@ class Dashboard(private val ctx: Context) {
         /** The private, non-exported phone settings screen is already trusted. */
         fun changePasswordFromPhone(ctx: Context, password: String) {
             require(PhoneSettings.validPassword(password)) { "Use 12–128 characters without control characters" }
+            require(!ViewerAccessCore.clashesWithViewer(password, Config(ctx).viewerPasswordHash)) { "Must differ from the viewer password" }
             val live = phoneInstance
             if (live != null) synchronized(live.auth) {
                 live.cfg.dashboardPassword = password
@@ -1555,6 +1665,27 @@ class Dashboard(private val ctx: Context) {
                 val config = Config(ctx)
                 config.dashboardPassword = password
                 AuthSecurity(config.dashboardAuth, persist = { config.dashboardAuth = it }).revokeSessions()
+            }
+        }
+
+        /** True when [password] equals the saved viewer password, so it cannot also be the admin password. */
+        fun clashesWithViewerPassword(ctx: Context, password: String) =
+            ViewerAccessCore.clashesWithViewer(password, Config(ctx).viewerPasswordHash)
+
+        /** Sets (or, with null, removes) the read-only viewer password from the phone; viewer sessions end. */
+        fun changeViewerPasswordFromPhone(ctx: Context, password: String?) {
+            val config = Config(ctx)
+            require(password == null || ViewerAccessCore.passwordError(password, config.dashboardPassword) == null) {
+                "Use 12–128 characters that differ from the dashboard password"
+            }
+            val live = phoneInstance
+            val hash = password?.let(ViewerAccessCore::hashPassword).orEmpty()
+            if (live != null) synchronized(live.auth) {
+                live.cfg.viewerPasswordHash = hash
+                live.auth.revokeViewerSessions()
+            } else {
+                config.viewerPasswordHash = hash
+                AuthSecurity(config.dashboardAuth, persist = { config.dashboardAuth = it }).revokeViewerSessions()
             }
         }
 

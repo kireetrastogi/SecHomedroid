@@ -8,6 +8,7 @@
 <link rel="canonical" href="https://homedroid.seltiv.com/faq/">
 <link rel="alternate" hreflang="en" href="https://homedroid.seltiv.com/faq/">
 <link rel="alternate" hreflang="pt-BR" href="https://homedroid.seltiv.com/pt-br/faq/">
+<link rel="alternate" hreflang="ru" href="https://homedroid.seltiv.com/ru/faq/">
 <link rel="alternate" hreflang="x-default" href="https://homedroid.seltiv.com/faq/">
 <meta name="theme-color" content="#0a100f">
 <meta property="og:type" content="website">
@@ -18,7 +19,7 @@
 <meta property="og:image" content="https://homedroid.seltiv.com/img/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="Homedroid 1.2.0: an old Android phone running a home server and web dashboard">
+<meta property="og:image:alt" content="Homedroid 1.2.3: an old Android phone running a home server and web dashboard">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Android home server FAQ: requirements, root and privacy | Homedroid">
 <meta name="twitter:description" content="Homedroid Android home server FAQ: Android 8+ requirements, no-root setup, Jellyfin, remote access, battery care, webcam support, MacroPads and privacy.">
@@ -96,10 +97,10 @@
     },
     {
       "@type": "Question",
-      "name": "Which phones can run Homedroid?",
+      "name": "Which Android versions are supported?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Android 8 or newer is required. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich, Home Assistant and local llama.cpp models need one, and local models also need Android 10 or newer. Leave storage for the apps and media you install."
+        "text": "Android 8.0 or newer is required. On Android 7 or older, installing the APK fails with \"There was a problem parsing the package\"; the phone is too old, and the download is not damaged. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich, Home Assistant, Jellyfin and local llama.cpp models need one, and local models also need Android 10 or newer. Leave storage for the apps and media you install."
       }
     },
     {
@@ -139,7 +140,7 @@
       "name": "Can I use ZeroTier instead of Tailscale?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Not on an unrooted Android phone. Tailscale works because its daemon runs in userspace (--tun=userspace-networking): no root, no VPN slot, no TUN device. ZeroTier's service presents a network to the host as a TUN/TAP interface, and its own manual says it must run as root unless it is not going to join networks. Android hands a TUN device only to an app that takes the phone's VPN slot through VpnService, which Homedroid does not do. Alpine also stopped packaging zerotier-one after 3.17, and Homedroid runs Alpine 3.24. Use Tailscale for private access, or Cloudflare Tunnel to publish a service."
+        "text": "Not on an unrooted Android phone. Tailscale works because its daemon runs in userspace (--tun=userspace-networking): no root, no VPN slot, no TUN device. ZeroTier's service presents a network to the host as a TUN/TAP interface, and its own manual says it must run as root unless it is not going to join networks. Android hands a TUN device only to an app that takes the phone's VPN slot through VpnService, which Homedroid does not do. Alpine also stopped packaging zerotier-one after 3.17, and Homedroid runs Alpine 3.25. Use Tailscale for private access, or Cloudflare Tunnel to publish a service."
       }
     },
     {
@@ -236,6 +237,7 @@
 <div class="nav-language-options">
 <a href="/faq/" lang="en" aria-current="page">English</a>
 <a href="/pt-br/faq/" lang="pt-BR">Português (Brasil)</a>
+<a href="/ru/faq/" lang="ru">Русский</a>
 </div>
 </details>
 <a class="nav-star" href="https://github.com/sudiptacmd/homedroid" aria-label="Star Homedroid on GitHub"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path fill="currentColor" d="M8 .6l2.3 4.7 5.1.7-3.7 3.6.9 5.1L8 12.3l-4.6 2.4.9-5.1L.6 6l5.1-.7z"/></svg><span class="star-label">Star</span><span class="star-count" data-stars hidden></span></a>
@@ -249,7 +251,7 @@
 <nav class="breadcrumb" aria-label="Breadcrumb">
 <a href="/">Homedroid</a>
 <span>/</span>Android home server FAQ: requirements, root and privacy</nav>
-<span class="eyebrow">HOMEDROID / 1.2.0</span>
+<span class="eyebrow">HOMEDROID / 1.2.3</span>
 <h1>Homedroid Android home server FAQ.</h1>
 <p class="lead">Homedroid runs a home server on Android 8 or newer without root. This FAQ covers phone requirements, remote access, battery care, Jellyfin, webcam support, MacroPads and privacy.</p>
 <h2>Android home server requirements and answers</h2>
@@ -266,8 +268,8 @@
 <p>No. Homedroid has no analytics, tracking, crash reporting or accounts, and sends nothing about you, your phone or your files anywhere. It only connects to the internet for features you turn on, such as downloading apps or models, your own tunnel, Tailscale or dynamic DNS, and checking GitHub’s public release list for updates. The source code is open, so you can verify every connection. <a href="/#privacy">More about privacy</a>.</p>
 </details>
 <details>
-<summary>Which phones can run Homedroid?</summary>
-<p>Android 8 or newer is required. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich, Home Assistant and local llama.cpp models need one, and local models also need Android 10 or newer. Leave storage for the apps and media you install.</p>
+<summary>Which Android versions are supported?</summary>
+<p>Android 8.0 or newer is required. On Android 7 or older, installing the APK fails with &ldquo;There was a problem parsing the package&rdquo;; the phone is too old, and the download is not damaged. APKs are available for arm64-v8a, armeabi-v7a and x86_64, plus a universal build. A 64-bit phone is recommended; Immich, Home Assistant, Jellyfin and local llama.cpp models need one, and local models also need Android 10 or newer. Leave storage for the apps and media you install.</p>
 </details>
 <details>
 <summary>How much RAM does Homedroid need?</summary>
@@ -287,7 +289,7 @@
 </details>
 <details>
 <summary>Can I use ZeroTier instead of Tailscale?</summary>
-<p>Not on an unrooted Android phone. Tailscale works because its daemon runs in userspace (<code>--tun=userspace-networking</code>): no root, no VPN slot, no TUN device. ZeroTier’s service presents a network to the host as a TUN/TAP interface, and its own manual says it must run as root unless it is not going to join networks. Android hands a TUN device only to an app that takes the phone’s VPN slot through <code>VpnService</code>, which Homedroid does not do. Alpine also stopped packaging <code>zerotier-one</code> after 3.17, and Homedroid runs Alpine 3.24. Use Tailscale for private access, or Cloudflare Tunnel to publish a service.</p>
+<p>Not on an unrooted Android phone. Tailscale works because its daemon runs in userspace (<code>--tun=userspace-networking</code>): no root, no VPN slot, no TUN device. ZeroTier’s service presents a network to the host as a TUN/TAP interface, and its own manual says it must run as root unless it is not going to join networks. Android hands a TUN device only to an app that takes the phone’s VPN slot through <code>VpnService</code>, which Homedroid does not do. Alpine also stopped packaging <code>zerotier-one</code> after 3.17, and Homedroid runs Alpine 3.25. Use Tailscale for private access, or Cloudflare Tunnel to publish a service.</p>
 </details>
 <details>
 <summary>How does an old phone compare with a Raspberry Pi?</summary>
@@ -414,6 +416,14 @@
 <td>8180</td>
 </tr>
 <tr>
+<th scope="row">YTPTube (yt-dlp web interface)</th>
+<td>8480</td>
+</tr>
+<tr>
+<th scope="row">opencode (AI coding agent, 127.0.0.1 only)</th>
+<td>4096</td>
+</tr>
+<tr>
 <th scope="row">Cluster mutual TLS</th>
 <td>8801</td>
 </tr>
@@ -440,7 +450,7 @@
 <nav aria-label="Footer">
 <a href="/guides/">Guides</a>
 <a href="https://github.com/sudiptacmd/homedroid">Source on GitHub</a>
-<a href="https://github.com/sudiptacmd/homedroid/releases/tag/v1.2.0">1.2.0 release notes</a>
+<a href="https://github.com/sudiptacmd/homedroid/releases/tag/v1.2.3">1.2.3 release notes</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/LICENSE">GPL-3.0 license</a>
 <a href="https://github.com/sudiptacmd/homedroid/blob/main/THIRD_PARTY.md">Third-party credits</a>
 <a href="/dock/">Dock mode</a>
@@ -449,7 +459,7 @@
 <a href="/compare/">Phone vs Raspberry Pi</a>
 <a href="/llms.txt">llms.txt</a>
 </nav>
-<p class="fine">Last updated <time datetime="2026-12-10">10 December 2026</time> · 1.2.0 · Phone captures from an emulator; dashboard captures use demo data.</p>
+<p class="fine">Last updated <time datetime="2026-12-13">13 December 2026</time> · 1.2.3 · Phone captures from an emulator; dashboard captures use demo data.</p>
 </footer>
 </body>
 </html>

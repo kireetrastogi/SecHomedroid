@@ -9,7 +9,7 @@ test('module update calls the selected-phone API and recovers its button after f
   const start = script.indexOf('  async updateMod(b)');
   const method = script.slice(start, script.indexOf('\n  retry:', start));
   const calls = [], button = {dataset: {id: 'jellyfin'}, disabled: false};
-  const context = vm.createContext({button, findMod: id => ({id, name: 'Jellyfin'}),
+  const context = vm.createContext({button, findMod: id => ({id, name: 'Jellyfin'}), alpineMigrationConfirm: async () => ({}),
     api: async (path, options) => { calls.push({path, options}); throw new Error('Busy'); },
     run: async promise => { try { await promise; } catch {} },
   });
@@ -58,6 +58,38 @@ test('the Mosquitto card localizes connection details and reads them on demand',
   assert.deepEqual(errors, []);
   dialog.onclose();
   assert.equal(form.innerHTML, '');
+});
+test('a masked login notice gets a button that reads the real text on demand', async () => {
+  const start = script.indexOf('// ---- Modules');
+  const end = script.indexOf('const findMod =', start);
+  const requests = [], errors = [], form = {innerHTML: '', replaceChildren() { this.innerHTML = ''; }};
+  const dialog = {showModal() { this.open = true; }};
+  const ctx = vm.createContext({
+    esc: s => String(s ?? '').replaceAll('<', '&lt;'), icon: () => '', badge: () => '', GUIDES: {},
+    hostFor: () => 'remote-phone.local', toast: message => errors.push(message), navigator: {language: 'en'},
+    api: async path => { requests.push(path); return {notice: 'Web UI login: admin / s3cret-pw'}; },
+    $: selector => selector === '#modal' ? dialog : form,
+  });
+  vm.runInContext(script.slice(start, end), ctx);
+  const card = vm.runInContext(`modules = {job: {running: false}}; modCard({id: 'adguard', name: 'AdGuard Home',
+    kind: 'app', installed: true, enabled: true, port: 3000, notice: 'Web UI login: admin / \u2022\u2022\u2022\u2022\u2022\u2022', hasLoginNotice: true})`, ctx);
+  assert.match(card, /data-act="modNotice" data-id="adguard"/);
+  assert.doesNotMatch(card, /s3cret-pw/);
+  assert.deepEqual(requests, []);
+  const action = script.slice(script.indexOf('  modNotice: b =>'), script.indexOf('  dismissSetupNotice:'));
+  await vm.runInContext(`const testActions = {${action}}; testActions.modNotice({dataset: {id: 'adguard'}})`, ctx);
+  assert.deepEqual(requests, ['modules/adguard/notice']);
+  assert.equal(dialog.open, true);
+  assert.match(form.innerHTML, /admin \/ s3cret-pw/);
+  assert.deepEqual(errors, []);
+});
+test('the in-app panel (localhost) links modules on 127.0.0.1 so cookies stay out of them', () => {
+  const start = script.indexOf('function hostFor()');
+  const src = script.slice(start, script.indexOf('\n', script.indexOf('const appUrl', start)));
+  const url = (hostname) => vm.runInContext(`${src}; appUrl(8123)`, vm.createContext({node: null, cluster: null, location: {hostname, protocol: 'http:'}}));
+  assert.equal(url('localhost'), 'http://127.0.0.1:8123');
+  assert.equal(url('192.168.1.5'), 'http://192.168.1.5:8123');
+  assert.equal(url('phone.tailnet.ts.net'), 'http://phone.tailnet.ts.net:8123');
 });
 test('module cards render all five update states and header Update all controls', () => {
   const start = script.indexOf('// ---- Modules');
@@ -218,6 +250,7 @@ test('checkModUpdates and updateAllMods call expected APIs, prompt cleanly and r
     toast: (msg, bad) => toasts.push({msg, bad: !!bad}),
     refresh: () => { refreshed++; },
     ask: async opts => { prompts.push(opts); return askResult; },
+    alpineMigrationConfirm: async () => ({}),
     run: async promise => { try { await promise; return true; } catch (e) { toasts.push({msg: e.message, bad: true}); return false; } },
     api: async (path, options) => {
       calls.push({path, options});
@@ -711,7 +744,7 @@ test('the app route copy is translated for every dashboard locale', () => {
   const ctx = vm.createContext({});
   vm.runInContext(script.slice(start, end) + '\nthis.copy = tailscaleServeCopy;', ctx);
   const en = ctx.copy.en;
-  for (const locale of ['pt-BR', 'ar']) {
+  for (const locale of ['pt-BR', 'ar', 'ru']) {
     assert.deepEqual(Object.keys(ctx.copy[locale]).sort(), Object.keys(en).sort(), `${locale} keys must match English`);
     for (const [key, value] of Object.entries(ctx.copy[locale])) {
       assert.ok(value.trim().length > 0, `${locale}.${key} is empty`);
@@ -737,7 +770,7 @@ test('turning an app Public asks first, in the dashboard language, and the hint 
     ask: async options => { asked.push(options); return {}; },
   });
   vm.runInContext(script.slice(start, end) + '\nthis.confirm = confirmPublicRoutes; this.copy = tailscaleServeCopy;', ctx);
-  for (const locale of ['en', 'pt-BR', 'ar']) assert.match(ctx.copy[locale].appRoutesHint, locale === 'en' ? /anyone on the internet/ : /\S/, locale);
+  for (const locale of ['en', 'pt-BR', 'ar', 'ru']) assert.match(ctx.copy[locale].appRoutesHint, locale === 'en' ? /anyone on the internet/ : /\S/, locale);
   assert.match(ctx.copy.en.appRoutesHint, /Only choose it for apps with their own login/);
   // Already Public (jellyfin), switched off, or only Tailnet: no prompt.
   assert.equal(await ctx.confirm({appRoutes: {jellyfin: 'funnel', filex: 'tailnet', immich: 'off'}}), true);
@@ -859,11 +892,11 @@ test('direct-link paths tolerate percent-encoding', () => {
   assert.equal(soloContext({pathname: '/files%2Fx'}).soloTab, null);
   assert.equal(soloContext({pathname: '/%E0%A4%A'}).soloTab, null, 'a malformed escape must not throw');
 });
-test('direct-link copy has the same keys in English, Portuguese and Arabic, and the menu uses it', () => {
+test('direct-link copy has the same keys in English, Portuguese, Arabic and Russian, and the menu uses it', () => {
   const catalogue = vm.runInContext(`${soloSlice.slice(soloSlice.indexOf('const directLinkCopy'), soloSlice.indexOf('const directLinkText'))}\ndirectLinkCopy`, vm.createContext({}));
   const keys = Object.keys(catalogue.en).sort();
-  assert.deepEqual(Object.keys(catalogue).sort(), ['ar', 'en', 'pt-BR']);
-  for (const lang of ['pt-BR', 'ar']) assert.deepEqual(Object.keys(catalogue[lang]).sort(), keys, lang);
+  assert.deepEqual(Object.keys(catalogue).sort(), ['ar', 'en', 'pt-BR', 'ru']);
+  for (const lang of ['pt-BR', 'ar', 'ru']) assert.deepEqual(Object.keys(catalogue[lang]).sort(), keys, lang);
   const t = soloContext({pathname: '/', language: 'pt-BR'});
   t.contextmenu({target: {closest: () => t.link('ai')}, preventDefault() {}});
   assert.deepEqual([...t.menus[0].items].map(i => i.label), ['Abrir em nova guia', 'Copiar link direto']);
@@ -993,4 +1026,104 @@ test('the AI page says why models cannot run on this phone', async () => {
   };
   assert.match(await notice('android'), /need Android 10 or newer/);
   assert.match(await notice('cpu'), /can't run on this phone's CPU/);
+});
+
+test('the Tailscale card warns when another VPN app holds a tailnet address, in every dashboard language', () => {
+  const start = script.indexOf('// ---- Tailscale');
+  const end = script.indexOf('// ---- Setup guides', start);
+  const make = locale => {
+    const ctx = vm.createContext({
+      esc: s => String(s ?? ''), icon: name => `<i-${name}/>`, navigator: {language: locale},
+      moduleConnectionLocale: () => locale, findMod: id => ({id, name: id}),
+    });
+    vm.runInContext(script.slice(start, end) + '\nthis.tailscaleInfo = tailscaleInfo;', ctx);
+    return ctx.tailscaleInfo;
+  };
+  const out = make('en')({status: {state: 'NeedsLogin', authUrl: '', vpnConflict: {address: '100.90.80.70', key: 'conflictLoggedOut'}}});
+  assert.match(out, /Another VPN app on this phone \(probably the Tailscale app\) is using tailnet address 100\.90\.80\.70/);
+  assert.match(out, /sign in to Homedroid's Tailscale module/);
+  const loggedIn = make('en')({status: {state: 'Running', ips: ['100.101.102.103'], peers: 0, peersOnline: 0, vpnConflict: {address: '100.90.80.70', key: 'conflictLoggedIn'}}});
+  assert.match(loggedIn, /only reachable at Homedroid's own Tailscale address/);
+  assert.doesNotMatch(make('en')({status: {state: 'Running', ips: [], peers: 0, peersOnline: 0}}), /Another VPN app/);
+  for (const [locale, word] of [['pt-BR', 'Outro app de VPN'], ['ar', 'تطبيق VPN آخر'], ['ru', 'Другое VPN-приложение']]) {
+    const html = make(locale)({status: {state: 'Running', ips: [], peers: 0, peersOnline: 0, vpnConflict: {address: '100.90.80.70', key: 'conflictLoggedIn'}}});
+    assert.ok(html.includes(word) && html.includes('100.90.80.70'), locale);
+  }
+});
+
+test('the first apk update that moves Alpine asks first, names the big jumps and sends the confirm flag only once agreed', async () => {
+  const slice = script.slice(script.indexOf('const ALPINE_MIGRATION_COPY ='), script.indexOf('function appLoginText()'));
+  const methods = script.slice(script.indexOf('  async updateMod(b)'), script.indexOf('\n  retry:'))
+    + script.slice(script.indexOf('  async updateAllMods(b)'), script.indexOf('\n  toggleMod,'));
+  const setup = (language, migration, answers) => {
+    const calls = [], prompts = [];
+    const apps = [
+      {id: 'adguard', name: 'AdGuard Home', installed: true, update: {status: 'outdated'}},
+      {id: 'mosquitto', name: 'Mosquitto', installed: true, update: {status: 'outdated'}},
+    ];
+    const ctx = vm.createContext({
+      navigator: {language}, esc: s => String(s).replaceAll('<', '&lt;'), modules: {core: [], job: {running: false}, apps, alpineMigration: migration},
+      moduleConnectionLocale: () => /^pt/i.test(language) ? 'pt-BR' : /^ar/i.test(language) ? 'ar' : /^ru/i.test(language) ? 'ru' : 'en',
+      findMod: id => apps.find(a => a.id === id),
+      ask: async o => { prompts.push(o); return answers.shift(); },
+      api: async (path, options) => { calls.push({path, body: options.body && JSON.parse(JSON.stringify(options.body))}); },
+      run: async p => { await p; },
+    });
+    vm.runInContext(slice + `\nconst ACT = {${methods}}; this.ACT = ACT;`, ctx);
+    return {ctx, calls, prompts};
+  };
+  const pending = {pending: true, from: '3.24', to: '3.25', apkApps: ['adguard'], jumps: ['jellyfin', 'adguard', 'ffmpeg']};
+
+  // Cancel changes nothing: no request at all.
+  let t = setup('en-US', pending, [null]);
+  await t.ctx.ACT.updateMod({dataset: {id: 'adguard'}, disabled: false});
+  assert.equal(t.calls.length, 0);
+  assert.match(t.prompts[0].title, /Alpine Linux to 3\.25/);
+  assert.match(t.prompts[0].text, /upgrades every installed Alpine package/);
+  assert.match(t.prompts[0].html, /Jellyfin 10\.11 → 12\.3 migrates its database and cannot be rolled back/);
+  assert.match(t.prompts[0].html, /AdGuard Home 0\.107 → 1\.0/);
+  assert.match(t.prompts[0].html, /ffmpeg gets a major update/);
+  assert.match(t.prompts[0].html, /Back up first/);
+
+  // Agreeing sends the flag.
+  t = setup('en-US', pending, [{checks: []}]);
+  await t.ctx.ACT.updateMod({dataset: {id: 'adguard'}, disabled: false});
+  assert.deepEqual(t.calls, [{path: 'modules/adguard/update', body: {confirmAlpineMigration: true}}]);
+
+  // An app that does not use the apk upgrade is not asked about it.
+  t = setup('en-US', pending, []);
+  await t.ctx.ACT.updateMod({dataset: {id: 'mosquitto'}, disabled: false});
+  assert.equal(t.prompts.length, 0); assert.equal(t.calls[0].body, undefined);
+
+  // Nothing pending: no question, no flag.
+  t = setup('en-US', {pending: false, to: '3.25', apkApps: [], jumps: []}, []);
+  await t.ctx.ACT.updateMod({dataset: {id: 'adguard'}, disabled: false});
+  assert.equal(t.prompts.length, 0); assert.equal(t.calls[0].body, undefined);
+
+  // Update all: the usual question, then the migration one; cancelling the second sends nothing.
+  t = setup('en-US', pending, [{checks: []}, null]);
+  await t.ctx.ACT.updateAllMods({disabled: false});
+  assert.equal(t.prompts.length, 2); assert.equal(t.calls.length, 0);
+  t = setup('en-US', pending, [{checks: []}, {checks: []}]);
+  await t.ctx.ACT.updateAllMods({disabled: false});
+  assert.deepEqual(t.calls, [{path: 'modules/update-all', body: {ids: ['adguard', 'mosquitto'], confirmAlpineMigration: true}}]);
+
+  // Only modules that are installed are named.
+  t = setup('en-US', {...pending, jumps: ['adguard']}, [null]);
+  await t.ctx.ACT.updateMod({dataset: {id: 'adguard'}, disabled: false});
+  assert.doesNotMatch(t.prompts[0].html, /Jellyfin 10/);
+
+  // Every locale of the module copy tables carries the whole dialog; Arabic is right to left.
+  const copy = vm.runInContext('ALPINE_MIGRATION_COPY', t.ctx);
+  assert.deepEqual(Object.keys(copy).sort(), ['ar', 'en', 'pt-BR', 'ru']);
+  for (const [loc, c] of Object.entries(copy)) {
+    assert.deepEqual(Object.keys(c).sort(), Object.keys(copy.en).sort(), loc);
+    assert.deepEqual(Object.keys(c.jump).sort(), ['adguard', 'ffmpeg', 'jellyfin'], loc);
+    assert.match(c.title('3.25'), /3\.25/, loc); assert.match(c.confirm('3.25'), /3\.25/, loc);
+  }
+  for (const [lang, loc] of [['pt-BR', 'pt-BR'], ['ar', 'ar'], ['ru-RU', 'ru']]) {
+    t = setup(lang, pending, [null]);
+    await t.ctx.ACT.updateMod({dataset: {id: 'adguard'}, disabled: false});
+    assert.equal(t.prompts[0].locale, loc); assert.notEqual(t.prompts[0].title, copy.en.title('3.25'));
+  }
 });

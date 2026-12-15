@@ -8,7 +8,7 @@ class AppsTest {
     @Test fun parsesRealCatalogWithValidUpdateSpecs() {
         val file = listOf(File("src/main/assets/apps.json"), File("app/src/main/assets/apps.json")).first(File::isFile)
         val catalog = Apps.parse(file.readText())
-        assertEquals(23, catalog.size)
+        assertEquals(25, catalog.size)
 
         val byId = catalog.associateBy { it.id }
         assertEquals("apk", byId.getValue("jellyfin").update.kind)
@@ -51,7 +51,8 @@ class AppsTest {
         assertEquals(listOf("syncthing"), syncthing.update.packages)
         assertEquals("/sync", syncthing.storagePath)
         assertNull(syncthing.storageShared)
-        assertEquals("s3cret", syncthing.noticePattern!!.find("Syncthing login: admin / s3cret")!!.groupValues[1])
+        assertNull(syncthing.noticePattern)
+        assertEquals("/var/lib/syncthing/.initial-password", syncthing.noticeFields.single().path)
 
         for (id in listOf("prowlarr", "radarr", "sonarr")) {
             val u = byId.getValue(id).update
@@ -210,6 +211,32 @@ class AppsTest {
         assertEquals(sync.port.toString(), syncSvc.env["PORT"])
         assertEquals(listOf("@data/db" to "/app/data"), syncSvc.binds)
         assertTrue("the database must live in the bound data folder", syncSvc.env.getValue("DATABASE_URL").startsWith("/app/data/"))
+
+        val ytptube = byId.getValue("ytptube")
+        assertTrue("YTPTube's own default port 8081 is qBittorrent's", ytptube.port != 8081)
+        assertTrue(ytptube.setupNotice)
+        assertEquals(listOf("arm64", "amd64"), ytptube.arches)
+        assertTrue(ytptube.images.getValue("server").startsWith("ghcr.io/arabcoders/ytptube:v2.8.5@sha256:"))
+        assertEquals("oci", ytptube.update.kind)
+        assertEquals("/downloads", ytptube.storagePath)
+        val ytSvc = ytptube.services.single()
+        assertEquals(ytptube.port.toString(), ytSvc.env["YTP_PORT"])
+        assertEquals(listOf("@data/config" to "/config", "@storage" to "/downloads"), ytSvc.binds)
+
+        val opencode = byId.getValue("opencode")
+        assertFalse("the web interface has no Homedroid proxy, so no Open button to a LAN address", opencode.openable)
+        assertEquals(listOf("arm64", "amd64"), opencode.arches)
+        assertEquals("stamp", opencode.update.kind)
+        assertEquals("/usr/local/share/opencode.version", opencode.update.file)
+        assertEquals("2.5.1", opencode.update.target)
+        assertEquals("opencode", opencode.connection?.username)
+        assertEquals("/var/lib/opencode/.homedroid-password", opencode.connection?.passwordPath)
+        assertEquals("/srv/opencode", opencode.storagePath)
+        val ocRun = opencode.run.joinToString(" ")
+        assertTrue("opencode must listen on loopback only", ocRun.contains("--hostname 127.0.0.1"))
+        assertEquals("1", opencode.env["OPENCODE_DISABLE_AUTOUPDATE"])
+        assertEquals("1", opencode.env["OPENCODE_DISABLE_FREE_MODELS"])
+        assertTrue("the password stays out of the Spec env", !opencode.env.keys.any { it.contains("PASSWORD") })
     }
 
     @Test fun omitsUpdateFallsBackToOciOrManual() {

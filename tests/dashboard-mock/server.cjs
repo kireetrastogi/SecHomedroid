@@ -11,11 +11,12 @@ const zlib = require('node:zlib');
 const F = require('./fixtures.cjs');
 const X = require('./extras.cjs');
 const S = require('./direct-share.cjs');
+const V = require('./viewer.cjs');
 const CSP = "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.wav': 'audio/wav', '.webm': 'video/webm'};
 // Direct links: a dashboard menu is also served on its own path (mirrors DirectLinksCore.kt).
 // "mcp" is left out because /mcp belongs to MCP clients, not to a dashboard page.
-const TAB_PATHS = ['overview', 'modules', 'deploys', 'mail', 'files', 'databases', 'documents', 'network', 'wol',
+const TAB_PATHS = ['overview', 'modules', 'deploys', 'mail', 'files', 'databases', 'documents', 'network', 'wol', 'ir',
   'domains', 'request-logs', 'ddns', 'firewall', 'repeater', 'camera', 'cameras', 'cluster', 'desktop', 'battery', 'ai', 'ssh', 'settings'];
 const isTabPath = pathname => TAB_PATHS.includes(pathname.replace(/\/$/, '').slice(1));
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
@@ -74,7 +75,9 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
   // "Bearer <password>" is a convenience for these tests only: the phone no longer accepts it.
   const authorized = req => cluster.self.sessions.has(session(req)) || req.headers.authorization === 'Bearer ' + cluster.self.password || !!tokenOf(req);
   const cookie = token => `hd_session=${token}; Path=/; HttpOnly; SameSite=Strict${token ? '' : '; Max-Age=0'}`;
-  const newSession = (res, body = ok) => { const token = F.hex(40); cluster.self.sessions.add(token); send(res, body, 200, {'Set-Cookie': cookie(token)}); };
+  // Like Dashboard.newSession: the role decides which set the session joins (the read-only viewer password, #219).
+  const newSession = (res, body = ok, role = 'admin') => { const token = F.hex(40); (role === 'viewer' ? cluster.self.viewerSessions : cluster.self.sessions).add(token); send(res, {...body, role}, 200, {'Set-Cookie': cookie(token)}); };
+  const isViewer = req => cluster.self.viewerSessions.has(session(req)) && !cluster.self.sessions.has(session(req));
   // Two-factor login (like TwoFactor + Dashboard.twoFactorRoute): the mock takes '123456' as the app's current code.
   const MOCK_CODE = '123456';
   const tf = {enabled: false, pending: null, recovery: []};
@@ -113,6 +116,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
   function saveSettings(p, b, req, res) {
     if (b.password && b.currentPassword !== p.password) fail(403, 'Wrong current password');
     if (b.password && (b.password.length < 12 || b.password.length > 128 || /[\x00-\x1f\x7f]/.test(b.password))) fail(400, 'Use 12–128 characters without control characters');
+    if (b.password && b.password === p.viewerPassword) fail(400, 'The dashboard password must differ from the viewer password');
     if ('autostart' in b && typeof b.autostart !== 'boolean') fail(400, 'Invalid startup preference');
     if ('memoryOnlyLogs' in b && typeof b.memoryOnlyLogs !== 'boolean') fail(400, 'Invalid log storage preference');
     if ('sshPort' in b) {
@@ -143,7 +147,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       return job(p, `Moving ${to.def.name}`, () => { to.installed = to.enabled = true; from.enabled = false; if (b.removeSource) from.installed = false; });
     }
     const core = F.CORE.find(c => c.id === id);
-    if (core || ['ai', 'camera', 'wol', 'battery', 'solver', 'network'].includes(id)) {
+    if (core || ['ai', 'camera', 'wol', 'ir', 'battery', 'solver', 'network'].includes(id)) {
       if (!['enable', 'disable'].includes(action)) fail(400, 'Built-in modules can only be enabled or disabled');
       const on = action === 'enable';
       if (core) {
@@ -156,6 +160,7 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       }
       else if (id === 'camera') p.cameraEnabled = on;
       else if (id === 'wol') p.wolEnabled = on;
+      else if (id === 'ir') { if (on && !p.ir.available) fail(409, 'This phone has no IR emitter'); p.ir.enabled = on; }
       else if (id === 'battery') p.batteryGuard.enabled = on;
       else if (id === 'solver') p.solverEnabled = on;
       else p[id].enabled = on;
@@ -206,8 +211,11 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
     if (['remove', 'clear'].includes(action) && b.deleteLibrary && String(b.confirmLibrary ?? '').trim().toLowerCase() !== 'delete') {
       fail(400, 'Type "delete" to confirm deleting everything in the library');
     }
+    // As Dashboard.alpineMigrationRefusal: the first apk update moves Alpine and needs an explicit yes.
+    if (action === 'update' && p.alpineMigrationPending && a.def.update?.kind === 'apk' && b.confirmAlpineMigration !== true) fail(409, F.ALPINE_REFUSED);
     const verb = {install: 'Installing', update: 'Updating', remove: 'Removing', clear: 'Clearing'}[action];
     return job(p, `${verb} ${a.def.name}`, () => {
+      if (action === 'update' && a.def.update?.kind === 'apk') p.alpineMigrationPending = false;
       a.installed = action !== 'remove'; if (action === 'install') a.enabled = true;
       if (action === 'install' || action === 'clear' || (action === 'remove' && b.deleteData)) {
         a.loginPending = Boolean(a.def.authSetup);
@@ -495,12 +503,23 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       return newSession(res);
     }
     if (url.pathname === '/api/login' && method === 'POST') {
+      // The viewer password: read-only, no two-factor code (mirrors Dashboard.loginWith).
+      if (cluster.self.viewerPassword && b.password === cluster.self.viewerPassword && b.password !== cluster.self.password) return newSession(res, ok, 'viewer');
       if (b.password !== cluster.self.password) fail(401, tf.enabled ? 'Incorrect password or code' : 'Wrong password');
       if (tf.enabled && !String(b.code ?? '').trim()) return send(res, {error: 'Enter the code from your authenticator app', needCode: true}, 401);
       if (tf.enabled && !tfCheck(b.code)) fail(401, 'Incorrect password or code');
       // Like Dashboard.loginReply: on a domain over HTTPS, a one-use ticket to add a passkey right away.
       const site = pkSite(req);
       return newSession(res, site ? {ok: true, passkeyOffer: pkChallenge('enroll', site)} : ok);
+    }
+    if (isViewer(req)) {
+      // A viewer session: read-only GETs with secrets removed, everything else 403 (mirrors Dashboard.viewerRoute).
+      if (!V.allowed(method, url.pathname, url.searchParams)) fail(403, 'This login is view-only');
+      if (method === 'POST') { cluster.self.viewerSessions.delete(session(req)); return send(res, ok, 200, {'Set-Cookie': cookie('')}); }
+      const view = url.pathname.slice(5);
+      if (view === 'session') return send(res, {role: 'viewer'});
+      const p = cluster.self, views = {status: F.status, overview: p => ({status: F.status(p), modules: F.modules(p), deploys: F.deploys(p), services: F.services(p)}), settings: F.settings, modules: F.modules, job: F.job, services: F.services, deploys: F.deploys, update: F.updateJson};
+      return send(res, V.redact(view, views[view](p)));
     }
     if (!authorized(req)) fail(401, 'Log in first');
     const token = !cluster.self.sessions.has(session(req)) && tokenOf(req);
@@ -692,6 +711,19 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       const views = {status: F.status, overview: p => ({status: F.status(p), modules: F.modules(p), deploys: F.deploys(p), services: F.services(p)}), settings: F.settings, modules: F.modules, job: F.job, services: F.services, deploys: F.deploys, update: F.updateJson, tailscale: F.tailscaleJson};
       if (views[action]) { if (action === 'update' && url.searchParams.has('refresh')) p.update.checkedAt = Math.floor(Date.now() / 1000); return send(res, views[action](p)); }
     }
+    if (method === 'GET' && action === 'session') return send(res, {role: 'admin'});
+    if (method === 'POST' && action === 'settings/viewer-password') {
+      if (b.currentPassword !== p.password) fail(403, 'Incorrect password');
+      if (b.clear) p.viewerPassword = '';
+      else {
+        const pw = String(b.password ?? '');
+        if (pw.length < 12 || pw.length > 128 || /[\x00-\x1f\x7f]/.test(pw)) fail(400, 'Use 12–128 characters without control characters');
+        if (pw === p.password) fail(400, 'The viewer password must differ from the admin password');
+        p.viewerPassword = pw;
+      }
+      p.viewerSessions.clear();
+      return send(res, ok);
+    }
     if (method === 'POST' && action === 'settings') return saveSettings(p, b, req, res);
     if (method === 'POST' && action === 'modules/check-updates') {
       if (p.job.running) fail(409, 'another install is running');
@@ -713,9 +745,11 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       const requested = Array.isArray(b.ids) && b.ids.length ? new Set(b.ids) : null;
       const targets = p.apps.filter(a => a.installed && a.update?.status === 'outdated' && (!requested || requested.has(a.def.id)));
       if (!targets.length) fail(409, 'No apps have updates available');
+      if (p.alpineMigrationPending && targets.some(a => a.def.update?.kind === 'apk') && b.confirmAlpineMigration !== true) fail(409, F.ALPINE_REFUSED);
       const lines = targets.flatMap((a, i) => [`── Updating (${i + 1}/${targets.length}): ${a.def.name}`, ...F.installLines(a.def.name)]);
       job(p, `Updating ${targets.length} app${targets.length === 1 ? '' : 's'}`, () => {
         const t = Math.floor(Date.now() / 1000);
+        if (targets.some(a => a.def.update?.kind === 'apk')) p.alpineMigrationPending = false;
         for (const a of targets) {
           a.updatedAt = Date.now();
           const ver = a.update?.availableVersion || a.update?.installedVersion || 'latest';
@@ -871,6 +905,10 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
       const a = need(p.apps.find(a => a.def.id === s[1] && a.installed && a.def.connection), 'No module connection details');
       return send(res, {port: a.def.port, username: a.def.connection.username, password: 'mock-default-password'});
     }
+    if (method === 'GET' && s[0] === 'modules' && s.length === 3 && s[2] === 'notice') {
+      const a = need(p.apps.find(a => a.def.id === s[1] && a.installed && a.enabled && F.LOGIN_NOTICES[a.def.id]), 'No login details for this module');
+      return send(res, {notice: F.loginNotice(a.def.id, false)}, 200, {'Cache-Control': 'no-store'});
+    }
     if (method === 'POST' && s[0] === 'modules' && s.length === 3) return send(res, moduleAction(p, s[1], s[2], b));
     if (s[0] === 'services' && s.length === 3 && s[1] === 'solver' && s[2] === 'logs' && method === 'GET') {
       return send(res, {name: 'solver', lines: p.solverEnabled ? ['04:12:01 Listening on 127.0.0.1:8191', '04:12:09 GET example.org (up to 60s)', '04:12:09   page: challenge', '04:12:13   page: clear', '04:12:13   page ready, 2 cookies (cf_clearance included)', '04:12:13 example.org: answered in 4120 ms'] : []});
@@ -953,6 +991,19 @@ function createMockServer({log = console.warn, jobStepMs = 350, delayMs = 800, s
         return outcome.ok ? send(res, F.batteryGuardJson(p)) : send(res, {...F.batteryGuardJson(p), error: outcome.text, code: outcome.code}, 502);
       }
       bad(404, 'not_found', 'No such battery guard endpoint');
+    }
+    if (s[0] === 'ir') {
+      // Mirrors IrBlaster.kt / IrCore.kt: status is always served, transmitting needs the module on and an emitter.
+      if (method === 'GET' && s.length === 1) return send(res, F.irJson(p));
+      if (method === 'POST' && s[1] === 'transmit' && s.length === 2) {
+        if (!p.ir.enabled) fail(409, 'Turn on the IR blaster in Modules first');
+        if (!p.ir.available) fail(409, 'This phone has no IR emitter');
+        const signal = F.irParse(b, p.ir.ranges);
+        if (signal.error) fail(400, signal.error);
+        p.ir.sent.push({frequency: signal.frequency, values: signal.pattern.length, time: Date.now()});
+        return send(res, {ok: true, frequency: signal.frequency, values: signal.pattern.length, durationUs: signal.pattern.reduce((a, c) => a + c, 0)});
+      }
+      fail(404, 'No such endpoint');
     }
     if (s[0] === 'wol') {
       if (!p.wolEnabled) fail(409, 'Enable Wake on LAN first');

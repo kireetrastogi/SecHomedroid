@@ -167,6 +167,8 @@ class SettingsActivity : MobileActivity() {
         access.item(design.listRow(Icon.Key, getString(R.string.settings_dashboard_password), getString(R.string.settings_dashboard_password_body)) { editPassword() }.view)
         twoFactorRow = design.listRow(Icon.Lock, getString(R.string.settings_two_factor), "") { twoFactorSheet() }
         access.item(twoFactorRow.view)
+        access.item(design.listRow(Icon.Eye, getString(R.string.settings_viewer_password), getString(R.string.settings_viewer_password_body)) { editViewerPassword() }.view)
+        access.item(design.listRow(Icon.Trash, getString(R.string.settings_viewer_password_remove), getString(R.string.settings_viewer_password_remove_body)) { removeViewerPassword() }.view)
         access.item(design.listRow(Icon.Shield, getString(R.string.settings_ssh_keys), getString(R.string.settings_ssh_keys_body)) { editKeys() }.view)
         access.item(design.listRow(Icon.Terminal, getString(R.string.settings_terminal), getString(R.string.settings_terminal_body), Trailing.External) {
             DashboardActivity.open(this, "ssh")
@@ -277,6 +279,7 @@ class SettingsActivity : MobileActivity() {
         LocaleCore.ARABIC -> getString(R.string.settings_language_arabic)
         LocaleCore.TRADITIONAL_CHINESE -> getString(R.string.settings_language_chinese)
         LocaleCore.SPANISH -> getString(R.string.settings_language_spanish)
+        LocaleCore.RUSSIAN -> getString(R.string.settings_language_russian)
         else -> getString(R.string.settings_language_system)
     }
 
@@ -516,10 +519,38 @@ class SettingsActivity : MobileActivity() {
             when {
                 !PhoneSettings.validPassword(value) -> { password.error(getString(R.string.settings_password_error)); false }
                 value != confirm.value -> { confirm.error(getString(R.string.settings_password_mismatch)); false }
+                Dashboard.clashesWithViewerPassword(this, value) -> { password.error(getString(R.string.settings_password_viewer_clash)); false }
                 else -> { Dashboard.changePasswordFromPhone(this, value); design.snackbar(getString(R.string.settings_password_changed)); true }
             }
         }
         save
+    }
+
+    /** The optional read-only password for the web dashboard; only a hash is kept. */
+    private fun editViewerPassword() = editor(getString(R.string.settings_viewer_password), getString(R.string.settings_viewer_password_sheet_body)) { s ->
+        val password = design.field(s.body, getString(R.string.settings_new_password), "", secret = true, supporting = getString(R.string.settings_password_support))
+        val confirm = design.field(s.body, getString(R.string.settings_confirm_password), "", secret = true)
+        val save: () -> Boolean = {
+            listOf(password, confirm).forEach { it.error(null) }
+            val value = password.value
+            when {
+                !PhoneSettings.validPassword(value) -> { password.error(getString(R.string.settings_password_error)); false }
+                value != confirm.value -> { confirm.error(getString(R.string.settings_password_mismatch)); false }
+                value == cfg.dashboardPassword -> { password.error(getString(R.string.settings_viewer_password_same)); false }
+                else -> { Dashboard.changeViewerPasswordFromPhone(this, value); design.snackbar(getString(R.string.settings_viewer_password_changed)); true }
+            }
+        }
+        save
+    }
+
+    private fun removeViewerPassword() {
+        val s = design.sheet(getString(R.string.settings_viewer_password_remove), getString(R.string.settings_viewer_password_remove_sheet_body))
+        s.actions(getString(R.string.settings_viewer_password_remove), ButtonKind.Danger) {
+            Dashboard.changeViewerPasswordFromPhone(this, null)
+            design.snackbar(getString(R.string.settings_viewer_password_removed))
+            true
+        }
+        s.show()
     }
 
     private fun editKeys() = editor(getString(R.string.settings_ssh_keys), getString(R.string.settings_ssh_keys_sheet_body)) { s ->

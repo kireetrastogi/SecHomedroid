@@ -183,6 +183,8 @@ class AppsActivity : MobileActivity() {
             "romm" -> getString(R.string.apps_romm_description)
             "fireshare" -> getString(R.string.apps_fireshare_description)
             "opentubex-sync" -> getString(R.string.apps_opentubex_sync_description)
+            "ytptube" -> getString(R.string.apps_ytptube_description)
+            "opencode" -> getString(R.string.apps_opencode_description)
             else -> appDescription(app).substringBefore(". ").let { if (it.endsWith('.')) it else "$it." }
         }
         box.addView(design.text(description, TypeStyle.BodyMedium, p.onSurfaceVariant),
@@ -345,7 +347,11 @@ class AppsActivity : MobileActivity() {
         val last = Jobs.log.tail(1).firstOrNull()?.takeUnless { it.startsWith("──") }
         when {
             busy && title != null -> {
-                job.set(Tone.Primary, Icon.Download, "$title…", last ?: "Starting…")
+                // A download or package install that reports how far it is shows a determinate bar and
+                // "Downloading AdGuard Home · 12.4 MB / 31.0 MB"; anything else keeps the indeterminate bar and the last log line.
+                val progress = Jobs.progress
+                job.set(Tone.Primary, Icon.Download, "$title…", progress?.let(::progressText) ?: last ?: "Starting…")
+                jobProgress.fraction = progress?.fraction
                 jobProgress.setVisibleIfChanged(true)
                 job.view.setVisibleIfChanged(true)
             }
@@ -356,6 +362,25 @@ class AppsActivity : MobileActivity() {
             }
             else -> job.view.setVisibleIfChanged(false)
         }
+    }
+
+    /** "Downloading AdGuard Home · 12.4 MB / 31.0 MB", "Installing packages · 40%"; sizes follow the screen's language. */
+    private fun progressText(p: JobProgressCore.Progress): String {
+        val subject = p.subject
+        val label = when (p.phase) {
+            JobProgressCore.PHASE_PACKAGES_DOWNLOAD -> getString(R.string.job_progress_packages_download)
+            JobProgressCore.PHASE_PACKAGES_INSTALL -> getString(R.string.job_progress_packages_install)
+            JobProgressCore.PHASE_COPY -> if (subject != null) getString(R.string.job_progress_copy, subject) else getString(R.string.job_progress_copy_plain)
+            else -> if (subject != null) getString(R.string.job_progress_download, subject) else getString(R.string.job_progress_download_plain)
+        }
+        val detail = when {
+            p.unit == JobProgressCore.UNIT_BYTES -> {
+                val (done, total) = JobProgressCore.formatPair(p.done, p.total, resources.configuration.locales[0])
+                if (total != null) getString(R.string.job_progress_pair, done, total) else done
+            }
+            else -> p.percent?.let { getString(R.string.job_progress_percent, it) }
+        }
+        return if (detail == null) label else getString(R.string.job_progress_line, label, detail)
     }
 
     private fun setDisabled(app: AppDef, off: Boolean) {
@@ -421,10 +446,39 @@ class AppsActivity : MobileActivity() {
         refresh()
     }
 
+    /**
+     * The first apk update on a phone still on an older Alpine release moves it to this build's
+     * release and upgrades every package. Asks first (instead of the usual update question) and
+     * returns true when it did; [go] runs only after the user agrees.
+     */
+    private fun confirmAlpineMove(targets: List<AppDef>, go: () -> Unit): Boolean {
+        if (!AlpineBranchCore.confirmationRequired(alpine.migrationPending(), targets.map { it.update.kind }, false)) return false
+        val to = AlpineBranchCore.TARGET
+        val jumps = AlpineBranchCore.bigJumps(apps.installed().map { it.id }).map {
+            when (it) {
+                "jellyfin" -> getString(R.string.apps_alpine_move_jump_jellyfin)
+                "adguard" -> getString(R.string.apps_alpine_move_jump_adguard)
+                else -> getString(R.string.apps_alpine_move_jump_ffmpeg)
+            }
+        }
+        val message = buildString {
+            append(getString(R.string.apps_alpine_move_body, to))
+            if (jumps.isNotEmpty()) append("\n\n").append(getString(R.string.apps_alpine_move_heading)).append(jumps.joinToString("") { "\n• $it" })
+            append("\n\n").append(getString(R.string.apps_alpine_move_backup))
+        }
+        design.confirm(getString(R.string.apps_alpine_move_title, to), message, getString(R.string.apps_alpine_move_confirm, to)) { go() }
+        return true
+    }
+
     private fun confirmUpdateAll() {
         if (Jobs.running) return
         val eligible = AppUpdates.eligibleApps(this, apps, alpine)
         if (eligible.isEmpty()) return
+        if (confirmAlpineMove(eligible) {
+            ServerService.updateAll(this, eligible.map { it.id })
+            design.snackbar("Updating ${eligible.size} app${if (eligible.size == 1) "" else "s"}…")
+            refresh()
+        }) return
         design.confirm(
             "Update ${eligible.size} app${if (eligible.size == 1) "" else "s"}?",
             "Updates one by one: ${eligible.joinToString { it.name }}. Settings and data are kept; apps restart when done.",
@@ -548,6 +602,10 @@ class AppsActivity : MobileActivity() {
     }
 
     private fun confirmUpdate(app: AppDef) {
+        if (confirmAlpineMove(listOf(app)) {
+            ServerService.update(this, app)
+            design.snackbar("Updating ${app.name}…")
+        }) return
         design.confirm("Update ${app.name}?", "Downloads the newest version. Its settings and data are kept; it restarts when the update is done.",
             "Update") {
             ServerService.update(this, app)
@@ -576,6 +634,8 @@ class AppsActivity : MobileActivity() {
                 "romm" -> getString(R.string.apps_romm_resource_note)
                 "fireshare" -> getString(R.string.apps_fireshare_resource_note)
                 "opentubex-sync" -> getString(R.string.apps_opentubex_sync_resource_note)
+                "ytptube" -> getString(R.string.apps_ytptube_resource_note)
+                "opencode" -> getString(R.string.apps_opencode_resource_note)
                 else -> resources.note
             }
             if (note.isNotBlank()) s.body.addView(design.text(note, TypeStyle.BodySmall, p.onSurfaceVariant),
@@ -1460,6 +1520,7 @@ class AppsActivity : MobileActivity() {
 
     /** The app's notice (see [AppDef.noticePattern]) from its recent output, if any. */
     private fun notice(app: AppDef, d: Supervisor.Daemon): String {
+        apps.fileNotice(app, alpine.root)?.let { return it }
         val pattern = app.noticePattern ?: return ""
         val match = d.log.tail(400).asReversed().firstNotNullOfOrNull { pattern.find(it) } ?: return ""
         val captured = match.groupValues.getOrElse(1) { "" }

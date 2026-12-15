@@ -423,6 +423,22 @@ test('Mosquitto keeps its connection credentials out of polled status', async t 
   assert.deepEqual(connection.data, {port: 18830, username: 'homedroid', password: 'mock-default-password'});
 });
 
+test('generated module logins are masked in polled status and read on demand', async t => {
+  const f = await fixture(t);
+  const route = 'modules/adguard/notice';
+  assert.equal((await f.request(route, 'GET', undefined, false)).status, 401);
+  const polled = (await f.request('modules')).data.apps.find(a => a.id === 'adguard');
+  assert.equal(polled.hasLoginNotice, true);
+  assert.doesNotMatch(polled.notice, /hd7Tq2Lw/);
+  assert.match(polled.notice, /\u2022{6}/);
+  const overview = (await f.request('overview')).data.modules.apps.find(a => a.id === 'adguard');
+  assert.doesNotMatch(JSON.stringify(overview), /hd7Tq2Lw/);
+  const notice = await f.request(route);
+  assert.equal(notice.status, 200);
+  assert.equal(notice.headers.get('cache-control'), 'no-store');
+  assert.match(notice.data.notice, /admin \/ hd7Tq2Lw/);
+});
+
 test('n8n keeps its connection credentials out of polled status and serves them with no-store', async t => {
   const f = await fixture(t);
   const route = 'modules/n8n/connection';
@@ -489,6 +505,35 @@ test('opentubex-sync installs as one closed card without a web page or connectio
   assert.equal(mod.hasConnection, false);
   assert.equal(mod.resources.ram, '20–40 MB');
 });
+test('ytptube installs as one card with a first-run notice and the downloads folder', async t => {
+  const f = await fixture(t);
+  const before = (await f.request('modules')).data.apps.find(a => a.id === 'ytptube');
+  assert.equal(before.installed, false);
+  assert.equal(before.port, 8480);
+  assert.equal(before.openable, true);
+  assert.equal((await f.request('modules/ytptube/install', 'POST')).status, 200);
+  await f.waitFor('job', data => !data.running);
+  await f.waitFor('modules', data => data.apps.find(a => a.id === 'ytptube')?.state === 'running');
+  const mod = (await f.request('modules')).data.apps.find(a => a.id === 'ytptube');
+  assert.deepEqual(mod.services, ['ytptube-server']);
+  assert.equal(mod.setupNotice, true);
+  assert.equal(mod.hasConnection, false);
+  assert.equal(mod.resources.cpu, 'medium');
+});
+
+test('opencode installs as a closed card with a generated login and no Open button', async t => {
+  const f = await fixture(t);
+  const before = (await f.request('modules')).data.apps.find(a => a.id === 'opencode');
+  assert.equal(before.installed, false);
+  assert.equal(before.port, 4096);
+  assert.equal(before.openable, false);
+  assert.equal((await f.request('modules/opencode/install', 'POST')).status, 200);
+  await f.waitFor('job', data => !data.running);
+  await f.waitFor('modules', data => data.apps.find(a => a.id === 'opencode')?.state === 'running');
+  const mod = (await f.request('modules')).data.apps.find(a => a.id === 'opencode');
+  assert.equal(mod.hasConnection, true);
+  assert.match(mod.description, /runs commands/);
+});
 test('mock serves a redacted plain-text diagnostics report as a download, for this phone and others', async t => {
   const {base, request} = await fixture(t);
   const get = async (route, auth = true) => fetch(`${base}/api/${route}`, {headers: auth ? {Authorization: 'Bearer demo'} : {}});
@@ -514,7 +559,7 @@ test('mock serves a redacted plain-text diagnostics report as a download, for th
 
 test('module update shares the install progress job and rejects overlapping work', async t => {
   const f = await fixture(t);
-  assert.equal((await f.request('modules/jellyfin/update', 'POST')).status, 200);
+  assert.equal((await f.request('modules/jellyfin/update', 'POST', {confirmAlpineMigration: true})).status, 200);
   const started = (await f.request('job')).data; assert.equal(started.running, true); assert.match(started.title, /Updating Jellyfin/);
   assert.equal((await f.request('modules/jellyfin/update', 'POST')).status, 409);
   const finished = await f.waitFor('job', data => !data.running);
@@ -522,6 +567,28 @@ test('module update shares the install progress job and rejects overlapping work
   assert.ok(f.server.state.self.apps.find(a => a.def.id === 'jellyfin').updatedAt);
   assert.equal(f.server.state.self.apps.find(a => a.def.id === 'jellyfin').update.status, 'current');
   assert.equal((await f.request('modules/immich/update', 'POST')).status, 409);
+});
+test('the first apk update that moves Alpine is refused until confirmed, and the flag clears once it ran', async t => {
+  const f = await fixture(t);
+  const before = (await f.request('modules')).data.alpineMigration;
+  assert.equal(before.pending, true);
+  assert.equal(before.from, '3.24'); assert.equal(before.to, '3.25');
+  assert.ok(before.apkApps.includes('adguard') && before.apkApps.includes('jellyfin'));
+  assert.ok(!before.apkApps.includes('homeassistant'));
+  assert.deepEqual(before.jumps, ['jellyfin', 'adguard', 'ffmpeg']);
+  // Without the flag nothing starts, single or batch.
+  const single = await f.request('modules/adguard/update', 'POST');
+  assert.equal(single.status, 409); assert.match(single.data.error, /moves Alpine Linux to 3\.25/);
+  assert.equal((await f.request('modules/update-all', 'POST', {})).status, 409);
+  assert.equal((await f.request('modules/adguard/update', 'POST', {confirmAlpineMigration: false})).status, 409);
+  assert.equal((await f.request('job')).data.running, false);
+  assert.equal(f.server.state.self.alpineMigrationPending, true);
+  // Confirmed: it runs, and the next status says nothing is pending.
+  assert.equal((await f.request('modules/adguard/update', 'POST', {confirmAlpineMigration: true})).status, 200);
+  const after = await f.waitFor('modules', data => !data.job.running);
+  assert.equal(after.alpineMigration.pending, false);
+  assert.deepEqual(after.alpineMigration.jumps, []);
+  assert.equal((await f.request('modules/jellyfin/update', 'POST')).status, 200);
 });
 test('module check-updates and update-all update only eligible outdated apps sequentially', async t => {
   const f = await fixture(t);
@@ -533,7 +600,7 @@ test('module check-updates and update-all update only eligible outdated apps seq
   assert.equal(byId('homeassistant').update.status, 'error');
   assert.equal(before.updateChecking, false);
 
-  const batch = await f.request('modules/update-all', 'POST', {});
+  const batch = await f.request('modules/update-all', 'POST', {confirmAlpineMigration: true});
   assert.equal(batch.status, 200);
   assert.deepEqual(batch.data.ids, ['jellyfin', 'adguard']);
   assert.equal((await f.request('modules/update-all', 'POST', {})).status, 409);
@@ -1079,4 +1146,12 @@ test('mock surfaces transient stopping state while a disabled service exits with
   const reEnabled = (await f.request('modules')).data.apps.find(a => a.id === 'jellyfin');
   assert.equal(reEnabled.enabled, true);
   assert.ok(['starting', 'running'].includes(reEnabled.state));
+});
+
+test('the Tailscale mock reports another VPN app holding a tailnet address, logged out or in', () => {
+  const F = require('./dashboard-mock/fixtures.cjs');
+  const phone = (loggedOut, vpnConflict) => ({core: {tailscale: true}, tailscale: {hostname: 'homedroid', serve: 'off', appRoutes: {}, loggedOut, vpnConflict}, apps: []});
+  assert.deepEqual(F.tailscaleJson(phone(true, true)).status.vpnConflict, {address: '100.90.80.70', key: 'conflictLoggedOut'});
+  assert.deepEqual(F.tailscaleJson(phone(false, true)).status.vpnConflict, {address: '100.90.80.70', key: 'conflictLoggedIn'});
+  assert.equal(F.tailscaleJson(phone(false, false)).status.vpnConflict, undefined);
 });

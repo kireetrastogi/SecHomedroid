@@ -50,6 +50,13 @@ const aiAlias = file => file.replace(/\.gguf$/, '').toLowerCase();
 
 // ---- Files: an in-memory tree per location ------------------------------------------------
 const DAY = 86400000;
+// Apps whose generated login is read from files (apps.json notice.fields): template + the synthetic value.
+const LOGIN_NOTICES = {
+  qbittorrent: {password: 'Xk3pQ9mZ2vB7nL4tR8cW', text: 'Web UI login: admin / {password} (also used by the torrent command, Radarr, Sonarr and Prowlarr; if you change it in Tools → Options → Web UI, update those too)'},
+  adguard: {password: 'hd7Tq2Lw', text: 'Web UI login: admin / {password} · DNS on port 1053; open the setup guide to point your devices at it'},
+  syncthing: {password: 'st9Km4Px', text: "Web UI login: admin / {password} · show this phone's device ID under Actions → Show ID to pair your other devices"},
+};
+const loginNotice = (id, masked) => LOGIN_NOTICES[id].text.replace('{password}', masked ? '\u2022\u2022\u2022\u2022\u2022\u2022' : LOGIN_NOTICES[id].password);
 const f = (name, size, ageDays = 3) => ({name, dir: false, size, modified: now() - ageDays * DAY - Math.floor(rand(0, DAY))});
 const d = (name, children = [], ageDays = 5) => ({name, dir: true, size: 0, modified: now() - ageDays * DAY, children});
 
@@ -112,11 +119,14 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
     bootAt: now() - (self ? 3 * DAY + 4.2 * 3600_000 : 11 * 3600_000),
     password: 'demo',
     sessions: new Set(),
+    // The optional read-only login (ViewerAccessCore.kt); empty means none. Set so the badge can be tried in the mock.
+    viewerPassword: self ? 'viewer-demo-1' : '', viewerSessions: new Set(),
     battery: self ? 82 : 64, charging: self,
     storageTotalMb: 228_000, storageFreeMb: self ? 93_760 : 140_200,
     metrics: {cpu: 6, cpuTemp: 41, batteryTemp: 33.5, rx: 42_000, tx: 9_000, cores: 8},
     autostart: true, memoryOnlyLogs: false, sshPort: 8022, appsDns: '',
     cameraEnabled: true, wolEnabled: self, solverEnabled: false,
+    ir: {available: self, enabled: false, ranges: [{min: 30000, max: 60000}], sent: []},
     batteryGuard: {enabled: self, low: 30, high: 85, method: 'GET', onUrl: self ? 'http://192.168.1.50/relay/0?turn=on' : '', offUrl: self ? 'http://192.168.1.50/relay/0?turn=off' : '', last: null},
     core: {ssh: true, web: true, tunnel: false, tailscale: self},
     tunnelToken: '',
@@ -145,10 +155,11 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
       resourcePack: '', resourcePackSha1: '', requireResourcePack: false, resourcePackPrompt: '',
       plugins: [{name: 'EssentialsX.jar', enabled: true, sizeBytes: 2048}, {name: 'WorldEdit.jar', enabled: false, sizeBytes: 1024}]},
     updateChecking: false,
+    alpineMigrationPending: self,
     // Per-service runtime state: {state, restarts, startingUntil}
     svc: {},
     logs: {},
-    job: {title: null, running: false, error: null, log: []},
+    job: {title: null, running: false, error: null, log: [], progress: null},
     deploys: self ? [
       {id: 'my-blog', name: 'my-blog', repo: 'https://github.com/example/my-blog', branch: 'main', port: 3000, runtime: 'auto',
         build: 'npm run build', start: 'npm start', env: {NODE_ENV: '***'}, autoDeploy: true, replicated: true, token: 'hd_demo', webhookSecret: 'whsec_demo', pipeline: [{name: 'Install', run: 'npm ci'}, {name: 'Test', run: 'npm test'}, {name: 'Lint', run: 'npm run lint'}], commit: '9f3c2a1d4b5e6f708192a3b4c5d6e7f809102b3c', detected: 'node', error: null},
@@ -246,17 +257,30 @@ function createPhone({id, name, model, ips, variant = 'self', online = true, and
 /** Runs a fake job (the Modules/Deployments log card); returns an error message if one runs already. */
 function startJob(p, title, lines, {stepMs = 450, fail = null, onDone} = {}) {
   if (p.job.running) return 'another install is running';
-  p.job = {title, running: true, error: null, log: []};
+  p.job = {title, running: true, error: null, log: [], progress: null};
   const job = p.job;
   let i = 0;
   const t = setInterval(() => {
-    if (i < lines.length) { job.log.push(lines[i++]); return; }
+    if (i < lines.length) { job.log.push(lines[i]); job.progress = jobProgress(title, lines[i++]); return; }
     clearInterval(t);
     job.running = false;
+    job.progress = null;
     if (fail) { job.error = fail; job.log.push('error: ' + fail); }
     else onDone?.();
   }, stepMs);
   return null;
+}
+/**
+ * What GET /api/job's `progress` would say while [line] is the newest output: the percentage lines of a download are
+ * bytes of a 31.0 MB image (the phone reports real byte counts); any other step has none (the page shows an
+ * indeterminate bar). Shape: JobProgressCore.Progress.toJson.
+ */
+const MOCK_DOWNLOAD_BYTES = 32505856;
+function jobProgress(title, line) {
+  const m = /^\s*(\d+)% /.exec(line);
+  if (!m) return null;
+  const pct = Number(m[1]), name = String(title).replace(/^(Installing|Updating|Removing|Clearing|Moving)\s+/, '');
+  return {phase: 'download', subject: name, unit: 'bytes', done: Math.floor(MOCK_DOWNLOAD_BYTES * pct / 100), total: MOCK_DOWNLOAD_BYTES, percent: pct};
 }
 const installLines = title => { const name = String(title).replace(/^(Installing|Updating|Removing|Clearing|Moving)\s+/, ''); return [`==> ${/^Removing/.test(title) ? 'Removing' : 'Installing'} ${name}`, 'Alpine: up to date', 'fetch https://dl-cdn.alpinelinux.org/alpine/v3.21/main/aarch64/APKINDEX.tar.gz',
   `Downloading ${name}…`, '  12% ━━━━━━━━━━━━━━━━━━', '  47% ━━━━━━━━━━━━━━━━━━', '  83% ━━━━━━━━━━━━━━━━━━', ' 100% ━━━━━━━━━━━━━━━━━━',
@@ -391,8 +415,9 @@ function tailscaleJson(p) {
   return {enabled: p.core.tailscale, hostname: t.hostname, hasAuthKey: t.hasAuthKey, exitNode: t.exitNode, routes: t.routes, tags: t.tags,
     serve: t.serve, appRoutes: {...(t.appRoutes || {})}, proxy: t.proxy, proxyPort: 1055,
     status: !p.core.tailscale ? {state: 'Stopped'} : t.loggedOut
-      ? {error: null, state: 'NeedsLogin', authUrl: 'https://login.tailscale.com/a/1a2b3c4d5e6f', ips: [], dnsName: '', tailnet: '', peers: 0, peersOnline: 0, version: '1.90.4'}
+      ? {error: null, ...(t.vpnConflict ? {vpnConflict: {address: '100.90.80.70', key: 'conflictLoggedOut'}} : {}), state: 'NeedsLogin', authUrl: 'https://login.tailscale.com/a/1a2b3c4d5e6f', ips: [], dnsName: '', tailnet: '', peers: 0, peersOnline: 0, version: '1.90.4'}
       : {error: null, state: 'Running', authUrl: '', ips: ['100.101.102.103', 'fd7a:115c:a1e0::6a01:6667'], dnsName: `${t.hostname}.tail1234.ts.net.`.replace(/\.$/, ''),
+        ...(t.vpnConflict ? {vpnConflict: {address: '100.90.80.70', key: 'conflictLoggedIn'}} : {}),
         tailnet: 'you@example.com', peers: 5, peersOnline: 3, version: '1.90.4', ...(t.serve !== 'off' ? {serveUrl: `https://${t.hostname}.tail1234.ts.net`} : {}),
         ...tailscaleServeRoutes(p)}};
 }
@@ -458,6 +483,9 @@ function modules(p) {
     port: 8090, kind: 'core', installed: true, enabled: p.ai.enabled, state: p.ai.enabled ? 'running' : 'stopped'});
   core.push({id: 'wol', name: 'Wake on LAN', description: 'Wake computers at home from anywhere: the phone sends the magic packet on your network.',
     port: 0, kind: 'core', installed: true, enabled: p.wolEnabled, state: p.wolEnabled ? 'ready' : 'stopped'});
+  core.push({id: 'ir', name: 'IR blaster', description: "Send infrared codes from this phone's own emitter, for example from Home Assistant automations. Only on phones with an IR emitter.",
+    port: 0, kind: 'core', installed: true, enabled: p.ir.enabled && p.ir.available, available: p.ir.available,
+    state: !p.ir.available ? 'no IR emitter' : p.ir.enabled ? 'ready' : 'stopped'});
   core.push({id: 'battery', name: 'Battery guard', description: 'For a phone that stays plugged in: switches a smart plug so the battery stays between two levels instead of sitting at 100%.',
     port: 0, kind: 'core', installed: true, enabled: p.batteryGuard.enabled, state: p.batteryGuard.enabled ? 'ready' : 'stopped'});
   core.push({id: 'solver', name: 'Cloudflare solver', description: "Passes Cloudflare's browser checks for Prowlarr with this phone's own WebView, so indexers behind them work. A FlareSolverr stand-in that only this phone can reach; Prowlarr and its indexers are connected to it for you.",
@@ -477,9 +505,8 @@ function modules(p) {
     } else if (a.installed && a.enabled && a.notice) {
       o.notice = a.notice;
     }
-    if (a.installed && a.enabled && def.id === 'qbittorrent') o.notice = 'Web UI login: admin / Xk3pQ9mZ2vB7nL4tR8cW (also used by the torrent command, Radarr, Sonarr and Prowlarr; if you change it in Tools → Options → Web UI, update those too)';
-    if (a.installed && a.enabled && def.id === 'adguard') o.notice = 'Web UI login: admin / hd7Tq2Lw · DNS on port 1053; open the setup guide to point your devices at it';
-    if (a.installed && a.enabled && def.id === 'syncthing') o.notice = "Web UI login: admin / st9Km4Px · show this phone's device ID under Actions → Show ID to pair your other devices";
+    // Generated logins are masked in polled status (like Dashboard.modules()); GET /api/modules/<id>/notice has the real text.
+    if (a.installed && a.enabled && LOGIN_NOTICES[def.id]) { o.notice = loginNotice(def.id, true); o.hasLoginNotice = true; }
     if (a.installed && a.enabled && def.id === 'vaultwarden') o.notice = 'HTTPS required (Cloudflare Tunnel or Tailscale). See Web dashboard → Modules → Vaultwarden → Setup guide; admin token: /var/lib/vaultwarden/.admin-token. New installs have sign-up off: open /admin and invite your own email to create the first account';
     if (a.installed && def.id === 'minecraft') {
       o.server = minecraftState(p);
@@ -502,9 +529,26 @@ function modules(p) {
   // Typical memory and CPU use, as Dashboard.kt adds it from assets/resources.json.
   const res = JSON.parse(fs.readFileSync(path.join(ASSETS, 'resources.json'), 'utf8'));
   for (const m of [...core, ...apps]) if (res[m.id]) m.resources = res[m.id];
-  return {core, apps, job: job(p), updateChecking: !!p.updateChecking};
+  return {core, apps, job: job(p), updateChecking: !!p.updateChecking, alpineMigration: alpineMigration(p)};
 }
-const job = p => ({title: p.job.title, running: p.job.running, error: p.job.error, log: p.job.log.slice(-200)});
+/** As AlpineBranchCore.bigJumps: the big package jumps worth naming, for installed modules only. */
+function alpineJumps(ids) {
+  const out = [];
+  if (ids.includes('jellyfin')) out.push('jellyfin');
+  if (ids.includes('adguard')) out.push('adguard');
+  if (ids.includes('jellyfin') || ids.includes('homeassistant')) out.push('ffmpeg');
+  return out;
+}
+/** As Dashboard.alpineMigrationJson: a phone whose Alpine is still on 3.24 until its first apk update. */
+function alpineMigration(p) {
+  const pending = !!p.alpineMigrationPending;
+  const installed = p.apps.filter(a => a.installed);
+  return {pending, from: pending ? '3.24' : null, to: '3.25',
+    apkApps: pending ? installed.filter(a => a.def.update?.kind === 'apk').map(a => a.def.id) : [],
+    jumps: pending ? alpineJumps(installed.map(a => a.def.id)) : []};
+}
+const ALPINE_REFUSED = 'This update moves Alpine Linux to 3.25 and upgrades every installed Alpine package (Jellyfin, AdGuard Home and ffmpeg can jump major versions). Back up first, then confirm the update.';
+const job = p => ({title: p.job.title, running: p.job.running, error: p.job.error, progress: p.job.running ? p.job.progress ?? null : null, log: p.job.log.slice(-200)});
 
 /** The diagnostics report as DiagnosticsCore.format lays it out; synthetic, and redacted the way the phone's report is. */
 function diagnostics(p, stamp = new Date()) {
@@ -552,7 +596,7 @@ function deployJson(p, x, withState = true) {
 }
 const deploys = p => p.deploys.map(x => deployJson(p, x));
 
-const settings = p => ({autostart: p.autostart, memoryOnlyLogs: p.memoryOnlyLogs, cameraEnabled: p.cameraEnabled, wolEnabled: p.wolEnabled, dashboardPort: 8800, sshPort: p.sshPort, appsDns: p.appsDns, webPort: 8080});
+const settings = p => ({autostart: p.autostart, memoryOnlyLogs: p.memoryOnlyLogs, cameraEnabled: p.cameraEnabled, wolEnabled: p.wolEnabled, irEnabled: p.ir.enabled && p.ir.available, dashboardPort: 8800, sshPort: p.sshPort, appsDns: p.appsDns, webPort: 8080, viewerPasswordSet: Boolean(p.viewerPassword)});
 
 const LOG_LINES = {
   sshd: () => pick(['Accepted publickey for u0_a312 from 192.168.1.23', 'session opened', 'sftp subsystem started', 'Connection closed by 192.168.1.23']),
@@ -658,6 +702,36 @@ function networkJson(p) {
   };
 }
 
+/** GET /api/ir (IrCore.status). */
+function irJson(p) {
+  return {available: p.ir.available, enabled: p.ir.enabled && p.ir.available, frequencies: p.ir.ranges,
+    limits: {maxPattern: 1024, maxValueUs: 1_000_000, maxTotalUs: 2_000_000}};
+}
+/** The request checks of IrCore.parseRequest for {frequency, pattern}; Pronto is accepted when it is four-digit hex words with a matching length. */
+function irParse(b, ranges) {
+  let frequency, pattern;
+  const err = error => ({error});
+  if (b.pronto !== undefined && (b.frequency !== undefined || b.pattern !== undefined)) return err('Send either a Pronto code or a frequency and pattern, not both');
+  if (b.pronto !== undefined) {
+    if (typeof b.pronto !== 'string') return err('pronto must be a string');
+    const w = b.pronto.trim().split(/\s+/).filter(Boolean);
+    if (w.length < 6 || !w.every(x => /^[0-9a-fA-F]{4}$/.test(x))) return err('Pronto words are four hex digits, like 006D');
+    const v = w.map(x => parseInt(x, 16));
+    if (v[0] !== 0 || v[1] === 0 || w.length !== 4 + 2 * (v[2] + v[3]) || v[2] + v[3] === 0) return err("The Pronto code's header doesn't match");
+    const period = v[1] * 0.241246;
+    frequency = Math.round(1e6 / period);
+    pattern = v.slice(4, 4 + 2 * (v[2] || v[3])).map(x => Math.max(1, Math.round(x * period)));
+  } else {
+    ({frequency, pattern} = b);
+    if (!Number.isInteger(frequency)) return err('The frequency must be a whole number of hertz');
+    if (!Array.isArray(pattern) || !pattern.every(Number.isInteger)) return err('The pattern must be a list of microsecond durations');
+  }
+  if (!ranges.some(r => frequency >= r.min && frequency <= r.max)) return err("The frequency must be within the emitter's range");
+  if (!pattern.length || pattern.length > 1024) return err('The pattern needs 1 to 1024 values');
+  if (pattern.some(x => x < 1 || x > 1_000_000)) return err('Each pattern value must be 1–1000000 microseconds');
+  if (pattern.reduce((a, c) => a + c, 0) > 2_000_000) return err('The whole signal can last at most 2 seconds');
+  return {frequency, pattern};
+}
 function cameraJson(p) {
   const c = p.camera;
   return {armed: c.armed, busy: c.busy, recording: c.recording, selected: c.live ? null : c.selected, torch: c.torch, live: c.live,
@@ -803,11 +877,11 @@ const HTTPS = {der: HTTPS_DER, pem: '-----BEGIN CERTIFICATE-----\n' + HTTPS_DER.
 
 module.exports = {
   MACRO_ASSET_IDS, macroAssets, macroLooks,
-  ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
-  createPhone, createCluster, startJob, installLines, bump, halt, isStopping, walk, treeSize,
-  status, services, serviceList, daemon, modules, job, diagnostics, deploys, deployJson, settings, logs, tailscaleJson,
+  LOGIN_NOTICES, loginNotice, ASSETS, VERSION, CORE, AI_CATALOG, now, rand, pick, hex, clamp,
+  createPhone, createCluster, startJob, installLines, jobProgress, MOCK_DOWNLOAD_BYTES, bump, halt, isStopping, walk, treeSize,
+  status, ALPINE_REFUSED, alpineMigration, services, serviceList, daemon, modules, job, diagnostics, deploys, deployJson, settings, logs, tailscaleJson,
   minecraftServer, minecraftState, minecraftLoad, minecraftVersions, MINECRAFT_PRESETS, PAPER_VERSIONS, paperJavaForVersion,
   tailscaleServeRoutes, tailscaleRouteConflicts, saveAppRoutes, FUNNEL_PORTS,
-  aiJson, aiModels, aiAlias, routinesJson, nextRun, wolJson, batteryGuardJson, maskUrl, networkJson, cameraJson, cameraState, updateJson,
+  aiJson, aiModels, aiAlias, routinesJson, nextRun, wolJson, batteryGuardJson, maskUrl, networkJson, cameraJson, cameraState, irJson, irParse, updateJson,
   frame, pcm, wav, crc32, serviceNames, NOTIFY_TYPES, notifyFixture, HTTPS,
 };

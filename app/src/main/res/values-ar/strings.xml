@@ -182,7 +182,7 @@
     <string name="lock_use_pin">استخدام رمز PIN</string>
 
     <string name="settings_language">اللغة</string>
-    <string name="settings_language_body">لغة الشاشات الرئيسية في تطبيق الهاتف. الإنجليزية هي الافتراضية، ويمكن أيضًا اختيار Português (Brasil) أو العربية أو 繁體中文（台灣） أو Español. لوحة التحكم على الويب وصفحات المساعدة ما زالت بالإنجليزية، ولم تُترجم بعض شاشات الهاتف بعد.</string>
+    <string name="settings_language_body">لغة الشاشات الرئيسية في تطبيق الهاتف. الإنجليزية هي الافتراضية، ويمكن أيضًا اختيار Português (Brasil) أو العربية أو 繁體中文（台灣） أو Español أو Русский. لوحة التحكم على الويب وصفحات المساعدة ما زالت بالإنجليزية، ولم تُترجم بعض شاشات الهاتف بعد.</string>
     <string name="settings_language_follows">«الافتراضي للنظام» يتبع لغة الهاتف (%1$s).</string>
     <string name="settings_language_system">الافتراضي للنظام</string>
     <string name="settings_language_english">English</string>
@@ -190,6 +190,7 @@
     <string name="settings_language_arabic">العربية</string>
     <string name="settings_language_chinese">繁體中文（台灣）</string>
     <string name="settings_language_spanish">Español</string>
+    <string name="settings_language_russian">Русский</string>
     <string name="settings_display">العرض</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_theme_body">الأسود الكامل (OLED) يوفّر الطاقة وهو الألطف على شاشات OLED</string>
@@ -351,6 +352,16 @@
     <string name="settings_password_error">استخدم من 12 إلى 128 حرفًا بلا رموز تحكّم</string>
     <string name="settings_password_mismatch">كلمتا المرور غير متطابقتين</string>
     <string name="settings_password_changed">تم تغيير كلمة المرور. سُجّل خروج المتصفحات.</string>
+    <string name="settings_viewer_password">كلمة مرور المشاهدة</string>
+    <string name="settings_viewer_password_body">وصول للقراءة فقط إلى لوحة التحكم بكلمة مرور خاصة</string>
+    <string name="settings_viewer_password_sheet_body">من يسجّل الدخول بها يرى لوحة التحكم دون أن يغيّر شيئًا. الحفظ يسجّل خروج المشاهدين الحاليين.</string>
+    <string name="settings_viewer_password_changed">تم حفظ كلمة مرور المشاهدة. سُجّل خروج المشاهدين.</string>
+    <string name="settings_viewer_password_same">يجب أن تختلف عن كلمة مرور لوحة التحكم</string>
+    <string name="settings_viewer_password_remove">إزالة كلمة مرور المشاهدة</string>
+    <string name="settings_viewer_password_remove_body">إيقاف وصول القراءة فقط وتسجيل خروج المشاهدين</string>
+    <string name="settings_viewer_password_remove_sheet_body">يُسجَّل خروج المشاهدين وتتوقف كلمة مرور المشاهدة عن العمل.</string>
+    <string name="settings_viewer_password_removed">تمت إزالة كلمة مرور المشاهدة</string>
+    <string name="settings_password_viewer_clash">يجب أن تختلف عن كلمة مرور المشاهدة</string>
     <string name="settings_ssh_keys_sheet_body">مدخل authorized_keys واحد في كل سطر. تُطبَّق التغييرات فورًا على الاتصالات الجديدة.</string>
     <string name="settings_authorized_keys">المفاتيح المصرّح لها</string>
     <string name="settings_keys_support">الصق المفاتيح العامة فقط (ملف pub).</string>
@@ -537,6 +548,14 @@
     <string name="apps_setup_login_err_unreachable">تعذّر الوصول إلى %1$s؛ انتظر حتى يعمل ثم حاول مجددًا</string>
     <string name="apps_setup_login_err_unexpected">استجابة غير متوقعة من %1$s</string>
     <string name="apps_setup_login_err_rejected">رفض %1$s إعدادات تسجيل الدخول</string>
+    <string name="apps_alpine_move_title">نقل Alpine Linux إلى الإصدار %1$s؟</string>
+    <string name="apps_alpine_move_body">يقوم هذا التحديث بنقل Alpine Linux إلى الإصدار %1$s وترقية جميع حزم Alpine المثبّتة، وليس الحزمة التي اخترتها فقط. ستُعاد تشغيل التطبيقات عند الانتهاء.</string>
+    <string name="apps_alpine_move_heading">قفزات كبيرة في الإصدارات ضمن وحداتك:</string>
+    <string name="apps_alpine_move_jump_jellyfin">Jellyfin 10.11 ← 12.3 يرحّل قاعدة بياناته ولا يمكن التراجع عن ذلك.</string>
+    <string name="apps_alpine_move_jump_adguard">AdGuard Home 0.107 ← 1.0.</string>
+    <string name="apps_alpine_move_jump_ffmpeg">يحصل ffmpeg على تحديث رئيسي (8 ← 9؛ وffmpeg الخاص بـ Jellyfin من 7 ← 8).</string>
+    <string name="apps_alpine_move_backup">خذ نسخة احتياطية أولاً. انسخ بيانات تطبيقاتك إلى هاتف آخر من صفحة Files في لوحة الويب، أو انقل الوحدة بخيار Move في اللوحة مع ترك \"Remove it from the old phone\" غير محدد.</string>
+    <string name="apps_alpine_move_confirm">الانتقال إلى Alpine %1$s والتحديث</string>
     <string name="apps_setup_login_err_unsupported">لا يدعم %1$s إعداد تسجيل الدخول من هنا</string>
     <string name="apps_setup_login_ready">تم حفظ تسجيل دخول %1$s — متاح الآن على شبكتك</string>
     <string name="apps_setup_login_restarting">تم حفظ تسجيل دخول %1$s؛ جاري إكمال التشغيل على الشبكة</string>
@@ -548,4 +567,17 @@
     <string name="apps_fireshare_resource_note">نحو 200 MB في وضع الخمول؛ ويستهلك إنشاء الصور المصغّرة والمعاينات المحوّلة نواة معالجة لبعض الوقت.</string>
     <string name="apps_opentubex_sync_description">خادم مزامنة لتطبيق OpenTubeX. يُبقي الاشتراكات وقوائم التشغيل وسجل المشاهدة والإعدادات متطابقة على جميع أجهزتك؛ ويشفّرها التطبيق قبل أن تغادر الجهاز. في OpenTubeX، اضبط خادم المزامنة على عنوان هذا الهاتف والمنفذ 8180، مثل http://192.168.1.20:8180، ثم أنشئ حسابًا.</string>
     <string name="apps_opentubex_sync_resource_note">نحو 21 MB في وضع الخمول؛ وتستخدم المزامنة قليلًا من المعالج لبرهة.</string>
+    <string name="apps_ytptube_description">واجهة ويب لـ yt-dlp: أضف إلى قائمة الانتظار تنزيلات من YouTube ومواقع كثيرة أخرى، وأنشئ إعدادات مسبقة ومهام مجدولة، وشاهد النتائج أو نزّلها من المتصفح. أنشئ حساب المسؤول عند أول فتح. تُحفظ التنزيلات في المجلد Downloads؛ وإصدار yt-dlp هو المضمّن في الصورة المثبّتة ولا يتغير إلا عند تحديث الوحدة.</string>
+    <string name="apps_ytptube_resource_note">شبه خامل بين التنزيلات؛ ويشغل التنزيل والدمج والتحويل عبر ffmpeg نواة معالجة أثناء معالجة الفيديو.</string>
+    <string name="apps_opencode_description">وكيل برمجة بالذكاء الاصطناعي بواجهة ويب. يعدّل الملفات وينفّذ الأوامر على هذا الهاتف ويرسل شيفرتك إلى مزوّد الذكاء الاصطناعي الذي تضبطه. أضف مفتاح المزوّد في واجهة الويب وأبقِ الوحدة خاصة: افتحها عبر HTTPS في Tailscale مضبوطًا على Tailnet (وليس Funnel أبدًا) أو عبر نطاق خاص، وسجّل الدخول باسم opencode وكلمة المرور الظاهرة في بيانات الاتصال. توجد المشاريع في المجلد Projects، وهو مجرد مجلد افتراضي وليس بيئة معزولة.</string>
+    <string name="apps_opencode_resource_note">شبه خامل بين الطلبات؛ وعندما يبني الوكيل مشروعًا أو يفهرسه أو ينفّذ أوامر يرتفع استهلاك المعالج والذاكرة.</string>
+    <string name="job_progress_download">جارٍ تنزيل %1$s</string>
+    <string name="job_progress_download_plain">جارٍ التنزيل</string>
+    <string name="job_progress_packages_download">جارٍ تنزيل الحزم</string>
+    <string name="job_progress_packages_install">جارٍ تثبيت الحزم</string>
+    <string name="job_progress_copy">جارٍ نسخ %1$s</string>
+    <string name="job_progress_copy_plain">جارٍ النسخ</string>
+    <string name="job_progress_pair">%1$s / %2$s</string>
+    <string name="job_progress_percent">%1$d%%</string>
+    <string name="job_progress_line">%1$s · %2$s</string>
 </resources>

@@ -173,7 +173,7 @@
     <string name="lock_use_pin">Use PIN</string>
 
     <string name="settings_language">Language</string>
-    <string name="settings_language_body">Language for the main phone app screens. English is selected by default; Português (Brasil), العربية, 繁體中文（台灣） and Español are also available. The dashboard and help pages are still in English, and some phone screens are not translated yet.</string>
+    <string name="settings_language_body">Language for the main phone app screens. English is selected by default; Português (Brasil), العربية, 繁體中文（台灣）, Español and Русский are also available. The dashboard and help pages are still in English, and some phone screens are not translated yet.</string>
     <string name="settings_language_follows">System default follows the phone (%1$s).</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_language_english">English</string>
@@ -181,6 +181,7 @@
     <string name="settings_language_arabic">العربية</string>
     <string name="settings_language_chinese">繁體中文（台灣）</string>
     <string name="settings_language_spanish">Español</string>
+    <string name="settings_language_russian">Русский</string>
     <string name="settings_display">Display</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_body">OLED black saves power and is gentlest on OLED screens</string>
@@ -349,6 +350,16 @@
     <string name="settings_password_error">Use 12 to 128 characters without control characters</string>
     <string name="settings_password_mismatch">The passwords don\'t match</string>
     <string name="settings_password_changed">Password changed. Browsers were signed out.</string>
+    <string name="settings_viewer_password">Viewer password</string>
+    <string name="settings_viewer_password_body">Read-only dashboard access with its own password</string>
+    <string name="settings_viewer_password_sheet_body">Anyone who signs in with it can see the dashboard but change nothing. Saving signs out current viewers.</string>
+    <string name="settings_viewer_password_changed">Viewer password saved. Viewers were signed out.</string>
+    <string name="settings_viewer_password_same">It must differ from the dashboard password</string>
+    <string name="settings_viewer_password_remove">Remove viewer password</string>
+    <string name="settings_viewer_password_remove_body">Stop read-only access and sign out viewers</string>
+    <string name="settings_viewer_password_remove_sheet_body">Viewers are signed out and the viewer password stops working.</string>
+    <string name="settings_viewer_password_removed">Viewer password removed</string>
+    <string name="settings_password_viewer_clash">It must differ from the viewer password</string>
     <string name="settings_ssh_keys_sheet_body">One authorized_keys entry per line. Changes apply to new connections right away.</string>
     <string name="settings_authorized_keys">Authorized keys</string>
     <string name="settings_keys_support">Paste public keys only (the .pub file).</string>
@@ -500,6 +511,10 @@
     <string name="apps_fireshare_resource_note">About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while.</string>
     <string name="apps_opentubex_sync_description">Sync server for OpenTubeX. Keeps subscriptions, playlists, watch history and settings in step across your devices; the app encrypts them before they leave the device. In OpenTubeX, set the sync server to this phone\'s address on port 8180, for example http://192.168.1.20:8180, and create an account.</string>
     <string name="apps_opentubex_sync_resource_note">About 21 MB idle; a sync uses a little CPU for a moment.</string>
+    <string name="apps_ytptube_description">Web interface for yt-dlp: queue downloads from YouTube and many other sites, make presets and scheduled tasks, and watch or download the results from your browser. Create your administrator account on first open. Downloads go to the Downloads folder; yt-dlp is the version bundled with the pinned image and changes only when you update the module.</string>
+    <string name="apps_ytptube_resource_note">Mostly idle between downloads; downloading, merging and converting with ffmpeg keep a core busy while a video is processed.</string>
+    <string name="apps_opencode_description">AI coding agent with a web interface. It edits files and runs commands on this phone and sends your code to the AI provider you configure. Add your provider key in the web interface and keep the module private: open it over Tailscale HTTPS set to Tailnet (never Funnel) or a private domain, and sign in as opencode with the password under Connection details. Projects live in the Projects folder, which is only a default, not a sandbox.</string>
+    <string name="apps_opencode_resource_note">Mostly idle between requests; while the agent builds or indexes a project or runs commands, CPU and memory use rise.</string>
     <string name="settings_repeater_unsupported">This phone does not support the Wi-Fi Direct feature the repeater needs</string>
     <string name="settings_repeater_error">Could not create the Wi-Fi network. See the service log for details.</string>
     <string name="module_audiobookshelf_description">Stream audiobooks and podcasts and sync your listening progress across devices.</string>
@@ -528,7 +543,24 @@
     <string name="apps_setup_login_err_unreachable">Couldn\'t reach %1$s; wait until it is running and try again</string>
     <string name="apps_setup_login_err_unexpected">Received an unexpected response from %1$s</string>
     <string name="apps_setup_login_err_rejected">%1$s rejected the login settings</string>
+    <string name="apps_alpine_move_title">Move Alpine Linux to %1$s?</string>
+    <string name="apps_alpine_move_body">This update moves Alpine Linux to %1$s and upgrades every installed Alpine package, not only the one you chose. Apps restart when it is done.</string>
+    <string name="apps_alpine_move_heading">Big version jumps among your modules:</string>
+    <string name="apps_alpine_move_jump_jellyfin">Jellyfin 10.11 → 12.3 migrates its database and cannot be rolled back.</string>
+    <string name="apps_alpine_move_jump_adguard">AdGuard Home 0.107 → 1.0.</string>
+    <string name="apps_alpine_move_jump_ffmpeg">ffmpeg gets a major update (8 → 9; Jellyfin\'s ffmpeg 7 → 8).</string>
+    <string name="apps_alpine_move_backup">Back up first. Copy the data of your apps to another phone from the Files page of the web dashboard, or move the module with the dashboard Move option, leaving \"Remove it from the old phone\" unticked.</string>
+    <string name="apps_alpine_move_confirm">Move to Alpine %1$s and update</string>
     <string name="apps_setup_login_err_unsupported">%1$s does not support login setup here</string>
     <string name="apps_setup_login_ready">%1$s login saved — now reachable on your network</string>
     <string name="apps_setup_login_restarting">%1$s login saved; finishing network startup</string>
+    <string name="job_progress_download">Downloading %1$s</string>
+    <string name="job_progress_download_plain">Downloading</string>
+    <string name="job_progress_packages_download">Downloading packages</string>
+    <string name="job_progress_packages_install">Installing packages</string>
+    <string name="job_progress_copy">Copying %1$s</string>
+    <string name="job_progress_copy_plain">Copying</string>
+    <string name="job_progress_pair">%1$s / %2$s</string>
+    <string name="job_progress_percent">%1$d%%</string>
+    <string name="job_progress_line">%1$s · %2$s</string>
 </resources>

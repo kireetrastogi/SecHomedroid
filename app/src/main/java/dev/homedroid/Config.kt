@@ -54,6 +54,11 @@ class Config(ctx: Context) {
         get() = prefs.getBoolean("wol", false)
         set(v) = prefs.edit().putBoolean("wol", v).apply()
 
+    /** IR blaster (see [IrBlaster]): sends infrared codes through the phone's emitter. */
+    var irEnabled: Boolean
+        get() = prefs.getBoolean("ir", false)
+        set(v) = prefs.edit().putBoolean("ir", v).apply()
+
     /** Battery guard (see [BatteryGuard]): switches a smart plug to keep the battery between two levels. */
     var batteryGuardEnabled: Boolean
         get() = prefs.getBoolean("battery_guard", false)
@@ -202,6 +207,14 @@ class Config(ctx: Context) {
         get() = secrets.get("dashboard_password")
             ?: if (secrets.unreadable("dashboard_password")) "" else randomPassword().also { secrets.put("dashboard_password", it) }
         set(value) = secrets.put("dashboard_password", value)
+
+    /**
+     * Salted hash of the optional read-only viewer password (see [ViewerAccessCore]); empty when
+     * there is none. Only the hash is stored, so the phone cannot show the viewer password again.
+     */
+    var viewerPasswordHash: String
+        get() = secrets.get("viewer_password_hash").orEmpty()
+        set(value) = secrets.put("viewer_password_hash", value)
 
     private fun randomPassword(): String {
         val alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
