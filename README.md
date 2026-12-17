@@ -15,7 +15,7 @@
 
 **[English](README.md) | [العربية](README.ar.md) | [繁體中文（台灣）](README.zh-TW.md)**
 
-**[Website](https://homedroid.seltiv.com/) · [Video guides](https://homedroid.seltiv.com/guides/) · [Download 1.2.3](https://github.com/sudiptacmd/homedroid/releases/tag/v1.2.3) · [Desktop companion](#homedroid-desktop) · [Send feedback](https://github.com/sudiptacmd/homedroid/issues/new/choose)**
+**[Website](https://homedroid.seltiv.com/) · [Video guides](https://homedroid.seltiv.com/guides/) · [Download 1.3.0](https://github.com/sudiptacmd/homedroid/releases/tag/v1.3.0) · [Desktop companion](#homedroid-desktop) · [Send feedback](https://github.com/sudiptacmd/homedroid/issues/new/choose)**
 
 That phone in your drawer still has a CPU, a camera, Wi-Fi and storage. It can do more than
 hold a charge badly. **Homedroid turns an old Android phone into a self-hosted home server**:
@@ -34,9 +34,38 @@ deck and a wireless webcam through Homedroid Desktop. Free software, built by Su
 <img src="docs/screenshots/dashboard-overview-dark.png" width="1000" alt="Homedroid 0.9.6 web dashboard: an old Android phone home server, Forest theme, server health and live vitals">
 
 *Phone screenshots are from an emulator. Dashboard screenshots use the actual dashboard with
-mock API data, not hardware benchmarks. Last updated: 13 December 2026.*
+mock API data, not hardware benchmarks. Last updated: 14 December 2026.*
 
 ## What’s new
+
+**2.0.1** fixes the web dashboard opening to a blank page in 2.0.0, the app closing when a helper process timed out, and
+Immich and Romm job queues failing without Valkey's Lua module. See the [2.0.1 release notes](docs/releases/v2.0.1.md).
+
+**2.0.0** adds optional features for rooted phones, scheduled backups, safer updates and a lot of smaller controls. Homedroid
+still needs no root and never roots a phone.
+
+- **Root features (opt-in, off by default).** A Root page with switches for keep-alive, standard ports 80 and 53, Wi-Fi repeater
+  routing without a proxy, USB disks formatted as ext4, f2fs, exFAT or NTFS, a CPU power profile, a scheduled reboot and an
+  experimental chroot mode, plus a root charge control for Battery guard. See [Root features](#root-features-optional).
+- **Module backups and restore.** Back up chosen modules on a daily or weekly schedule to a folder or USB drive, and restore one
+  from a backup file. See [Module backups](#module-backups-and-restore).
+- **Port forwarding.** Relay a port on the phone to a device on your home network. See [Port forwarding](#port-forwarding).
+- **Updates.** Optional silent install of Homedroid updates on Android 12+ (with an optional daily automatic update), and an
+  optional daily window for automatic module updates. See [Updates](#automatic-updates).
+- **Module start order.** A module can wait for others to accept connections before its first start; Home Assistant now waits for
+  Mosquitto. See [Module start order](#module-start-order).
+- **Smaller changes.** Morning Briefing options (articles per feed, characters per article, skipping intermediate summaries,
+  editable prompts, a processing timeout), storage tiles in Dock mode for any drive or folder, a login server for self-hosted
+  Headscale in the Tailscale settings, YTPTube file actions you can turn on through its `.env`, and a Wi-Fi repeater fix: Homedroid's
+  Wi-Fi Direct group is now always removed when the repeater stops or fails to start.
+- **Play Protect and permissions.** Homedroid explains each sensitive permission before Android asks, and
+  [docs/permissions.md](docs/permissions.md) and [the Play Protect guide](docs/guides/play-protect.md) say what each one is for.
+- **32-bit phones.** A fix for the clock system calls that made some armeabi-v7a phones fail in Alpine
+  ([#258](https://github.com/sudiptacmd/homedroid/issues/258)). It has been written and unit-tested but not yet confirmed on a
+  32-bit device, so please report whether it helped.
+- **New modules:** Node-RED and BrightBean Studio.
+
+See the [2.0.0 release notes](docs/releases/v2.0.0.md).
 
 **1.3.0** moves to Alpine Linux 3.25 (AdGuard Home 1.0), adds a read-only viewer password, a download progress bar,
 an IR blaster module and the YTPTube and opencode modules, translates most of the web dashboard into Portuguese, Arabic
@@ -112,25 +141,25 @@ release.
 
 ## Download
 
-Homedroid is **1.2.3**. Android 8.0+ is required. On Android 7 or older, installing the APK fails with
+Homedroid is **1.3.0**. Android 8.0+ is required. On Android 7 or older, installing the APK fails with
 "There was a problem parsing the package" because the phone is too old; it is not a damaged download. Use ARM64 for most modern phones;
 Immich, Home Assistant, Jellyfin and local llama.cpp need 64-bit; local llama.cpp also needs Android 10+. Per-ABI APKs are about 50 to 60 MB and the universal
 APK is larger. Apps and AI models download separately.
 
 | Phone | APK |
 |---|---|
-| Most phones, 64-bit ARM | [homedroid-1.2.3-arm64-v8a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-1.2.3-arm64-v8a.apk) |
-| Older 32-bit ARM phones | [homedroid-1.2.3-armeabi-v7a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-1.2.3-armeabi-v7a.apk) |
-| x86_64 emulators / compatible Chromebooks | [homedroid-1.2.3-x86_64.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-1.2.3-x86_64.apk) |
-| Not sure; larger download | [homedroid-1.2.3-universal.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-1.2.3-universal.apk) |
+| Most phones, 64-bit ARM | [homedroid-1.3.0-arm64-v8a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-1.3.0-arm64-v8a.apk) |
+| Older 32-bit ARM phones | [homedroid-1.3.0-armeabi-v7a.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-1.3.0-armeabi-v7a.apk) |
+| x86_64 emulators / compatible Chromebooks | [homedroid-1.3.0-x86_64.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-1.3.0-x86_64.apk) |
+| Not sure; larger download | [homedroid-1.3.0-universal.apk](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-1.3.0-universal.apk) |
 
 Open the APK on the phone and allow installation from your browser or file manager, or run:
 
 ```sh
-adb install homedroid-1.2.3-arm64-v8a.apk
+adb install homedroid-1.3.0-arm64-v8a.apk
 ```
 
-Check APK downloads against [SHA256SUMS](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/SHA256SUMS).
+Check APK downloads against [SHA256SUMS](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/SHA256SUMS).
 Signed releases install over earlier signed releases and keep your apps and data.
 **Updating Homedroid:** dashboard → Settings → App updates. Android may ask for confirmation
 on the phone. **Updating installed server apps:** use their Update button in Apps or Modules.
@@ -143,10 +172,10 @@ it opens a local control page at `http://127.0.0.1:8891`.
 
 | Computer | 0.9.6 or newer download |
 |---|---|
-| Linux x86_64 | [homedroid-desktop-v1.2.3-linux-x86_64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-desktop-v1.2.3-linux-x86_64.tar.gz) |
-| Linux ARM64 | [homedroid-desktop-v1.2.3-linux-aarch64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-desktop-v1.2.3-linux-aarch64.tar.gz) |
-| Windows x86_64 | [homedroid-desktop-v1.2.3-windows-x86_64.zip](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-desktop-v1.2.3-windows-x86_64.zip) |
-| macOS Intel + Apple Silicon | [homedroid-desktop-v1.2.3-macos-universal.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.2.3/homedroid-desktop-v1.2.3-macos-universal.tar.gz) |
+| Linux x86_64 | [homedroid-desktop-v1.3.0-linux-x86_64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-desktop-v1.3.0-linux-x86_64.tar.gz) |
+| Linux ARM64 | [homedroid-desktop-v1.3.0-linux-aarch64.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-desktop-v1.3.0-linux-aarch64.tar.gz) |
+| Windows x86_64 | [homedroid-desktop-v1.3.0-windows-x86_64.zip](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-desktop-v1.3.0-windows-x86_64.zip) |
+| macOS Intel + Apple Silicon | [homedroid-desktop-v1.3.0-macos-universal.tar.gz](https://github.com/sudiptacmd/homedroid/releases/download/v1.3.0/homedroid-desktop-v1.3.0-macos-universal.tar.gz) |
 
 [All releases](https://github.com/sudiptacmd/homedroid/releases) ·
 [Desktop setup and permissions](desktop/README.md) ·
@@ -183,6 +212,8 @@ router port forwarding. Each module includes a setup guide. The direct LAN addre
 use a trusted network or an encrypted tunnel. Other VPN services, such as ZeroTier, cannot run
 the same way; see [Requirements and limitations](#requirements-and-limitations).
 
+To use a self-hosted Headscale server instead of Tailscale's own, enter its `https://` address as the **Login server** in the Tailscale settings (dashboard or phone). Changing it signs the phone out of the old server, so log in again afterwards; leave it empty for Tailscale.
+
 ## What runs on the phone
 
 | Service | What it does | Default port |
@@ -218,11 +249,13 @@ the same way; see [Requirements and limitations](#requirements-and-limitations).
 | filex | File sharing with links, file requests and accounts; WebDAV at `/dav/Files/` | 5212 |
 | Minecraft (Paper) | Minecraft Java Edition server on 64-bit phones | TCP 25565 |
 | n8n | Visual workflow automation with webhooks, schedules and API integrations | 5678 |
+| Node-RED | Low-code flow editor for IoT, MQTT and home automation | 1880 |
 | Romm | ROM library for retro games with scraping and play in the browser (64-bit phones) | 8095 |
 | Fireshare | Share game clips and videos as a browsable gallery with public links | 8010 |
 | OpenTubeX Sync | Sync server for OpenTubeX subscriptions, playlists, history and settings | 8180 |
 | YTPTube | Web interface for yt-dlp: queue, schedule and watch downloads from YouTube and other sites (64-bit phones) | 8480 |
 | opencode | AI coding agent with a web interface, reached over Tailscale HTTPS or a private domain (64-bit phones) | 4096 |
+| BrightBean Studio | Social media scheduling, approvals, inbox and media library across 10+ platforms (64-bit phones) | 8020 |
 | Wi-Fi repeater | Wi-Fi Direct network with HTTP, SOCKS5 and PAC proxies | 8282, 8283, 8284 |
 | Tailscale / Cloudflare Tunnel | Private / public remote access | Service-dependent |
 
@@ -281,11 +314,13 @@ each module card, and the phone app on each app.
 | filex | 70–200 MB | medium | About 70 MB idle. After large uploads, indexing for search and making thumbnails keep a core busy for a while. |
 | Minecraft (Paper) | up to 1 GB heap + Java overhead | high | World generation raises CPU use. The Java heap is 1 GB by default; change it in the server settings. |
 | n8n | 400–650 MB | medium | About 400 MB idle; rises while running workflows and code nodes. |
+| Node-RED | 110–150 MB | low | About 115 MB idle; rises with busy flows and extra palette nodes. Nodes that need native builds cannot be installed from the palette. |
 | Romm | 450–800 MB | medium | MariaDB and the Python processes stay resident; scraping a new library keeps a core busy for a while. |
 | Fireshare | 200–400 MB | medium | About 200 MB idle; making thumbnails and transcoded previews after an upload keeps a core busy for a while. |
 | OpenTubeX Sync | 20–40 MB | low | About 21 MB idle; a sync uses a little CPU for a moment. |
 | YTPTube | 135–400 MB | medium | Mostly idle between downloads; downloading, merging and converting with ffmpeg keep a core busy while a video is processed. |
 | opencode | 340–600 MB | medium | Mostly idle between requests; while the agent builds or indexes a project or runs commands, CPU and memory use rise. |
+| BrightBean Studio | 220–450 MB | medium | PostgreSQL, Gunicorn and the background worker stay resident; processing uploaded media and scheduled posts uses more CPU briefly. |
 
 Homedroid itself takes about 75 MB. As a rule of thumb, a phone with 3 GB of RAM runs the file
 server, Jellyfin, qBittorrent and a few small services comfortably. Add the whole media
@@ -382,6 +417,10 @@ Use the red night mode at the bedside, open it when charging, or set it as Andro
 OLED care includes pixel shifts, clock/tile swaps, dimming and screen-off hours. It reduces
 static exposure; it is not a guarantee against burn-in. The redesigned status widget has four
 sizes, and a separate clock widget opens Dock mode.
+
+**Storage tiles.** Add as many storage tiles as you like in Dock settings, each showing the free space of a detected drive
+(internal storage, an SD card, a USB drive or a root-mounted disk) or of a folder whose path you type. They count toward the
+same tile limit as the other tiles.
 [Dock mode and battery care](https://homedroid.seltiv.com/dock/).
 
 ## MacroPads: custom buttons for your computer
@@ -486,6 +525,17 @@ and the generated password) from **Connection details** on the n8n card (or **Ma
 app) and change it under **Settings → Personal** after signing in. Use n8n on a trusted network,
 or expose it over HTTPS via **Domains** or a tunnel for public webhooks and OAuth callbacks.
 
+## Flow-based automation (Node-RED)
+
+Install **Node-RED** on a 64-bit phone to wire MQTT, HTTP, webhooks, schedules and devices together
+in a browser flow editor on port 1880. The editor can run code on the phone, so Homedroid sets up an
+`admin` login before the port opens: the generated password is under **Connection details** on the
+Node-RED card (or **Manage** in the phone app). Flows, credentials and palette nodes live in the
+module's data and survive restarts and updates; `settings.js` is written once and never overwritten,
+so edit it to change the login (`node-red admin hash-pw`). To use **Eclipse Mosquitto**, add an MQTT
+broker at `127.0.0.1:18830` with the user and password from the Mosquitto card. The image has no
+compiler, so palette nodes that need native builds (for example `serialport`) cannot be installed.
+
 ## Retro games (Romm) and video clips (Fireshare)
 
 Install **Romm** on a 64-bit phone to keep a ROM library with box art and metadata. It runs
@@ -537,6 +587,8 @@ setting. The administrator can pass any yt-dlp option, including ones that run c
 strong password and keep the module on your network or reach it over HTTPS through **Domains** or a
 tunnel. YTPTube contacts only the sites you download from; it does not check for updates itself.
 
+YTPTube's file-browser actions (rename, delete) are off, as upstream ships them; to allow them add `YTP_BROWSER_CONTROL_ENABLED=true` to `appdata/ytptube/config/.env` in the module's data folder and restart the module. Anyone who can open YTPTube can then change files in its download folder.
+
 ## AI coding agent (opencode)
 
 Install **opencode** on a 64-bit phone for the [opencode](https://github.com/anomalyco/opencode) coding
@@ -560,6 +612,19 @@ list from models.dev and talks to the provider you choose. Its working folder is
 because it runs as the module's root user inside Alpine and can reach anything Alpine can. The
 module pins one opencode release (checked against its SHA-256) and **Update** installs the release
 the catalog pins.
+
+## Social media studio (BrightBean Studio)
+
+Install **BrightBean Studio** on a 64-bit phone to schedule posts, manage approvals, and organize
+your media across 10+ social platforms. The first install takes a while (about 450 MB, including
+building the web assets). It runs PostgreSQL, Gunicorn and a background worker
+inside the module (PostgreSQL listens on 127.0.0.1 only and every connection needs a password;
+its unix socket sits in a private directory), keeping uploaded assets in the card's **Media library** folder (the module's
+`/var/lib/brightbean-studio/media`). Sign in as `admin@homedroid.local` with the generated
+password under **Connection details** (or **Manage** in the phone app) and change it after first
+sign-in. Open sign-up starts off (`SIGNUP_MODE=invite`); edit `/var/lib/brightbean-studio/config/env`
+to set your public `APP_URL`, SMTP, or platform OAuth credentials when exposing it behind
+**Domains** or a tunnel for OAuth callbacks and webhooks.
 
 ## Jellyfin, Immich and home automation
 
@@ -670,6 +735,11 @@ The dashboard-agent backend uses the same tools and holds changes for approval.
 The dashboard's **MCP** page has the switches, server addresses, token and an audit log. The
 [MCP guide](docs/guides/mcp.md) includes client configurations.
 
+**Morning Briefing options:** a routine's form has a **Briefing options** section: articles per feed (1 to 50), characters per
+article (200 to 20000), an optional processing timeout (30 to 1800 seconds), a switch to skip the intermediate summaries (faster, but a
+long feed is cut to fit the model), and editable prompts for the final step and for the intermediate summaries. Leave a prompt empty
+to use the built-in one. How much the model reads follows its context size; routines saved without options behave as before.
+
 **Databases:** the **Databases** page lists the SQLite files your apps keep, draws the schema
 with its foreign keys, shows rows and has a SQL console. Reads are the default; writes need
 explicit confirmation and are refused while the owning app is running. A JSON document store
@@ -710,6 +780,68 @@ Games, calls, VPN clients and anything that ignores the proxy setting will not. 
 fraction of your line speed because one radio serves both connections. Turn it on under
 **Settings → Services & connections → Wi-Fi repeater** or from **Modules** in the dashboard.
 [Wi-Fi repeater guide](docs/guides/wifi-repeater.md).
+
+## Module backups and restore
+
+Homedroid can back up chosen modules on a schedule, without root. Open **Backups** in the dashboard (or **Settings → Module
+backups** on the phone), choose a folder or a USB drive, pick the modules, a daily or weekly time and how many backups to keep
+per module (1 to 50), and switch scheduled backups on. **Back up now** runs one immediately. Each module is archived in the same
+format as **Move**, to `Homedroid backups/<module>/<module>-<time>.hdmove` on the drive. The module is stopped only while its own
+archive is written; Homedroid checks for free space first, shows the result for each module, and when it trims old backups it
+deletes only its own files in that folder.
+
+To restore, open a module's backups on the same page, press **Restore** and type the module's name to confirm. Homedroid checks that
+the file is one of that module's backups and that the phone's CPU can run it, installs the module first if it is missing, keeps the
+current state as a `.pre-restore.hdmove` file next to the backups (never trimmed), then replaces the module's settings, database and
+library. Backups are plain files on your drive, not encrypted: keep the drive private. A backup on the phone's own drive is not a copy kept on another device.
+
+## Module start order
+
+Some modules need another one to be ready. A module can be set to start after others: it waits, on its first start, until each of
+them accepts connections, so a service that connects on launch no longer fails and restarts. The catalog already does this where it
+matters (Home Assistant starts after Mosquitto). To add your own, open a module's card in **Modules** and use **Start order**; the
+card then shows "Starts after: ...". Homedroid refuses unknown modules and loops. The order is only a wait at start: restarting or
+updating the module you depend on does not restart the one that waits.
+
+## Automatic updates
+
+Both are off by default, under **Settings → App updates** (dashboard or phone).
+
+- **Install app updates without asking** (Android 12+) lets Homedroid install its own update without Android's confirmation
+  screen, and **Check for app updates daily** then installs a new version by itself. Android applies this only when Homedroid
+  installed the version being replaced and the update is signed with the same key; otherwise it still asks, and the dashboard
+  says "Confirm the update on the phone". Homedroid never installs a downgrade, a differently signed APK, or a release without a
+  matching `SHA256SUMS`. Leave both off to approve every update yourself.
+- **Update modules automatically** runs the normal update check once a day inside a window you choose (a start time, 1 to 6 hours,
+  and the days). If installed modules are outdated, it runs **Update all**. It waits while another job runs or the server is
+  stopped, and it skips Alpine package updates that still need your confirmation.
+
+## Port forwarding
+
+The phone can relay a port to a device on your home network, without root or a module: for example
+`phone:12345` to `192.168.2.2:224`, reachable from outside through Tailscale or a Cloudflare Tunnel.
+Open **Port forwarding** in the dashboard's Network group (or **Settings → Services & connections →
+Port forwarding**) and add up to 32 rules, each with a listen port, a destination address and port,
+a protocol (TCP, UDP or both), an on/off switch and where to listen. Only changed rules restart, and
+each card shows whether it is listening (or why it could not, such as a port already in use) and its
+active connections.
+
+- **Listen port:** 1024 to 65535, not one used by Homedroid or a module, and not used twice for the
+  same protocol.
+- **Destination:** a private address only: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+  `169.254.0.0/16`, Tailscale's `100.64.0.0/10` or IPv6 `fc00::/7` and `fe80::/10`. A hostname is
+  looked up at each connection and must resolve to one of those. Loopback and this phone's own
+  addresses are refused, so a rule can never expose a service that only listens on the phone.
+- **Listen on:** *All networks* (the default); *This phone only* (127.0.0.1), which is what Tailscale
+  in Homedroid, a Cloudflare Tunnel or Caddy on the phone reach, while other devices on your Wi-Fi do
+  not; or *Tailscale address*, which needs a Tailscale that runs as a VPN on the phone (an interface named
+  `tailscale0` or `tun*` with a 100.64.0.0/10 address); Homedroid's own Tailscale is userspace and has
+  none, so use *This phone only* there.
+- **Firewall:** visitors are judged by the Firewall rules that apply to **Web sites** or **Everything**
+  (dashboard-only rules don't apply). Rules that listen on *This phone only* skip that check.
+- **Limits:** 64 connections per rule and 256 in total, idle connections close after 5 minutes, and
+  UDP clients expire after 1 minute. Only the signed-in admin can see or change the rules; the
+  read-only viewer login and other phones in a cluster cannot change them.
 
 ## Network services and phone clusters
 
@@ -763,6 +895,35 @@ move apps with their data, copy files directly between phones and view every cam
 Cluster traffic uses mutual TLS on 8801. Paired phones can control one another, so protect
 every dashboard. General app failover is not automatic.
 
+## Root features (optional)
+
+On a phone rooted with Magisk, KernelSU or APatch, Homedroid can do more: keep modules from being
+killed by Android, answer on ports 80 and 53, route Wi-Fi repeater clients without a proxy, mount USB
+disks formatted as ext4, f2fs, exFAT or NTFS, stop charging directly for Battery guard, set the CPU
+governor, reboot on a schedule, and (experimental) run modules in a chroot instead of proot. All of it
+is off until you turn on **Root features** in Settings; Homedroid never roots a phone or ships `su`.
+See [docs/guides/root.md](docs/guides/root.md).
+
+To turn it on, open **Settings → Root** on the phone (it opens the dashboard's Root page) or **System → Root** in the dashboard,
+read the explanation, and switch on **Root features**; your root manager then asks whether Homedroid may use root. Each feature has
+its own switch, and switching one off undoes what it changed. Limits to know: the chroot mode runs module daemons as real root, so
+a compromised module is a compromised phone, and modules that need System V IPC, container-image modules, the terminal, installs
+and deployments stay on proot; port 443 is not redirected; the scheduled reboot waits for a minimum uptime and only brings the
+server back if **Start on boot** is on; Battery guard's root charge control writes to your kernel's charging switch, which differs
+per phone, and if Android kills Homedroid while charging is held, charging stays off until Homedroid starts again or the phone
+reboots. None of this has been verified on every phone: root features depend on your kernel and root manager. Only the phone's own
+signed-in admin can change them; other phones in a cluster and the read-only viewer cannot.
+
+## Permissions
+
+Homedroid asks only for the permissions its features need, and explains each sensitive one in the app
+(camera, microphone, storage, battery, full-screen, nearby Wi-Fi, and installing updates) before Android's own prompt appears.
+You can say **Not now** and keep using everything else. See [docs/permissions.md](docs/permissions.md)
+for every permission, what uses it and how to avoid granting it. If Google Play Protect warns about a
+sideloaded build, see [docs/guides/play-protect.md](docs/guides/play-protect.md): tap **More details**, then **Install anyway**,
+after checking the APK's `sha256sum` against the release's `SHA256SUMS`. `UPDATE_PACKAGES_WITHOUT_USER_ACTION` is declared for the
+opt-in silent update above and does nothing unless you turn that setting on.
+
 <a id="known-limitations"></a>
 
 ## Requirements and limitations
@@ -775,6 +936,8 @@ every dashboard. General app failover is not automatic.
   has overhead. This is not a replacement for full Linux hardware access.
 - Dashboard CPU is the load of Homedroid’s processes. Temperature is battery temperature and
   thermal status, plus CPU temperature where the phone exposes it.
+- 32-bit ARM phones (armeabi-v7a) have had trouble with Alpine's clock calls (#258); 2.0 includes a fix that is not yet confirmed on
+  a real 32-bit phone. Report what you see.
 - Battery savers can stop servers. Follow setup guidance, watch heat under load, and use a
   healthy battery. Homedroid cannot add charge limiting without root.
 - The dashboard's local HTTP address is unencrypted. See [Dashboard HTTPS](#dashboard-https)
@@ -891,7 +1054,7 @@ adb install app/build/outputs/apk/release/app-arm64-v8a-release.apk
 On Windows, `tools/dev.ps1` selects already-installed project-local tools. Native build scripts accept ABI
 arguments, for example `native/build-ffmpeg.sh arm64-v8a`. To sign with your own key, copy
 `keystore.properties.example` to `keystore.properties`; otherwise local builds use the debug
-key and cannot update an official signed release. CI tags such as `v1.2.3` publish signed
+key and cannot update an official signed release. CI tags such as `v1.3.0` publish signed
 APKs and runtime archives; the Desktop workflow publishes the companion archives.
 
 **Releasing:** download links must never point at files that don't exist yet, so the docs move

@@ -559,7 +559,7 @@ class Domains(
         pb.environment().putAll(CaddyConfigCore.env(paths.caddyAdminSocket.path))
         val p = pb.start()
         val out = StringBuilder()
-        val reader = Thread { p.inputStream.bufferedReader().forEachLine { if (out.length < 8192) out.append(it).append('\n') } }.apply { isDaemon = true; start() }
+        val reader = ProcessOutputCore.reader("caddy-out", p.inputStream) { synchronized(out) { if (out.length < 8192) out.append(it).append('\n') } }
         if (!p.waitFor(30, TimeUnit.SECONDS)) { p.destroyForcibly(); "Caddy took too long" }
         else {
             reader.join(1000)
