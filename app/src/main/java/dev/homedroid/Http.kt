@@ -241,7 +241,7 @@ class Http(
 
     private fun serveOn(client: Socket, rawInput: InputStream, secure: Boolean) {
         val peer = if (tls == null) null else (client as? javax.net.ssl.SSLSocket)?.let {
-            try { it.startHandshake() } catch (_: IOException) { return }
+            try { it.startHandshake() } catch (_: Exception) { return }
             ClusterTls.clientFingerprint(it)
         }
         val input = BufferedInputStream(rawInput)
