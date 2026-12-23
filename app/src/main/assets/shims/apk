@@ -5,4 +5,6 @@
 # progress bar and drops from the log. Without HOMEDROID_JOB it is plain apk.
 PATH=${PATH#"${0%/*}":}
 [ -n "$HOMEDROID_JOB" ] || exec apk "$@"
-exec apk --progress-fd 3 "$@" 3>&2
+# --progress-fd 2 rather than "3>&2": on some phones busybox ash reads this script through fd 3
+# under proot and refuses the redirect ("redir error"), failing every apk call in a job.
+exec apk --progress-fd 2 "$@"
