@@ -187,12 +187,14 @@ class AppsTest {
         assertEquals("mariadb:11.4.8@sha256:bc474f00629f0123c10f9e1bca193a45d18af15a274cf0656acda64f1086c3b6", romm.images["db"])
         assertEquals("oci", romm.update.kind)
         assertNull(romm.connection)
-        assertEquals(listOf("db", "valkey", "api", "worker", "web"), romm.services.map { it.name })
-        assertEquals(listOf("romm-db", "romm-valkey", "romm-api", "romm-worker", "romm-web"), romm.serviceNames)
+        assertEquals(listOf("db", "valkey", "api", "worker", "scan-worker", "web"), romm.services.map { it.name })
+        assertEquals(listOf("romm-db", "romm-valkey", "romm-api", "romm-worker", "romm-scan-worker", "romm-web"), romm.serviceNames)
         assertEquals("/romm/library", romm.storagePath)
         val rommDb = romm.services.single { it.name == "db" }
         assertEquals(listOf("@data/romm-db" to "/var/lib/mysql"), rommDb.binds)
         assertTrue("MariaDB must not use native AIO under proot", rommDb.args.any { "innodb-use-native-aio=0" in it })
+        // RomM 5.5 queues library scans on "scans" and refuses them unless a worker listens there.
+        assertTrue(romm.services.single { it.name == "scan-worker" }.run!!.last().trimEnd().endsWith(" scans"))
         val rommApi = romm.services.single { it.name == "api" }
         assertEquals("3306", rommApi.env["DB_PORT"])
         assertEquals("6380", rommApi.env["REDIS_PORT"])
