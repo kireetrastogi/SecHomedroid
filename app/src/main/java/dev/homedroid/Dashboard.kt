@@ -153,7 +153,7 @@ class Dashboard(private val ctx: Context) {
                 val gate = AppGate(app.name, app.port, spec.internalPort, check, spec.rewriteHost, AuthSecurity.SESSION_COOKIES,
                     session = { r -> synchronized(auth) { hasSession(r) } },
                     login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows,
-                    enforce = { app.id !in cfg.gateOff }, tls = https?.ssl)
+                    enforce = { app.id !in cfg.gateOff }, tls = https?.ssl, httpsOnly = { cfg.httpsOnly })
                 try {
                     gate.start()
                     gates[app.id] = gate
