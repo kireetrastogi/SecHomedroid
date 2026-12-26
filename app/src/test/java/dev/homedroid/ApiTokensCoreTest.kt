@@ -41,6 +41,8 @@ class ApiTokensCoreTest {
         val read = make(scope = "read").token
         val admin = make(scope = "admin").token
         assertTrue(ApiTokensCore.allows(read, "GET", "/api/status"))
+        assertTrue(ApiTokensCore.allows(read, "GET", "/api/overview"))
+        assertFalse("a read token gets what a viewer gets, no more", ApiTokensCore.allows(read, "GET", "/api/files/home"))
         assertFalse(ApiTokensCore.allows(read, "POST", "/api/services/jellyfin/restart"))
         assertFalse(ApiTokensCore.allows(read, "DELETE", "/api/files/home"))
         assertFalse("a shell is not reading", ApiTokensCore.allows(read, "GET", "/api/terminal"))
@@ -97,5 +99,17 @@ class ApiTokensCoreTest {
         assertEquals(emptyList<ApiTokensCore.Token>(), ApiTokensCore.parse("not json"))
         assertEquals(emptyList<ApiTokensCore.Token>(), ApiTokensCore.parse(null))
         assertEquals(emptyList<ApiTokensCore.Token>(), ApiTokensCore.parse("""[{"id":"x","name":"n","scope":"root","hash":"${"a".repeat(64)}","created":1}]"""))
+    }
+
+    @Test fun tokenShapedValuesAreToldFromPasswords() {
+        assertTrue(ApiTokensCore.looksLikeToken(make().secret))
+        for (p in listOf("hunter2", "hdt_", "hdt_short", "hdt_" + "a".repeat(44), "hdm_" + "a".repeat(43)))
+            assertFalse(p, ApiTokensCore.looksLikeToken(p))
+    }
+
+    @Test fun aLifetimeIsNeverGuessed() {
+        assertEquals(0, ApiTokensCore.days(0))
+        assertEquals(30, ApiTokensCore.days(30L))
+        for (bad in listOf(null, "0", "never", 1.5, -1, 3651, true)) assertEquals("$bad", -1, ApiTokensCore.days(bad))
     }
 }

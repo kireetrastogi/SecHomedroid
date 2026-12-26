@@ -23,6 +23,7 @@ class Dashboard(private val ctx: Context) {
     private val cfg = Config(ctx)
     private val paths = Paths(ctx)
     private val apps = Apps(ctx, paths)
+    private val customApps = CustomApps(ctx)
     private val deploys = Deploys(ctx, paths)
     private val deployApi = DeployApi(ctx, paths)
     private val alpine = Alpine(ctx, paths)
@@ -61,7 +62,7 @@ class Dashboard(private val ctx: Context) {
     private val domains: Domains = Domains(ctx, paths, deploys, apps) { firewall.rules }
     private val ddns = Ddns(ctx)
     private val backups = Backups(ctx)
-    private val portForwards = PortForwards(ctx, { apps.catalog.map { it.port }.toSet() + cfg.sshPort + cfg.dashboardPort + cfg.webPort }, { firewall.rules })
+    private val portForwards = PortForwards(ctx, { apps.catalog.flatMap { listOfNotNull(it.port, it.gate?.internalPort) }.toSet() + cfg.sshPort + cfg.dashboardPort + cfg.webPort }, { firewall.rules })
     private val uiPrefs = UiPrefs(java.io.File(paths.root, "ui-prefs.json"))
     private val notifier = Notifier(ctx, paths)
     private val directShare = DirectShare(lanNetworks = ::shareNetworks)
@@ -96,9 +97,8 @@ class Dashboard(private val ctx: Context) {
         }
         // Before the gates: an older mail setup still has Stalwart on the gate's port.
         runCatching { mail.refreshPlan() }.onFailure { Jobs.line("Mail: could not update its settings: ${it.message}") }
-        syncGates()
         // Apps are installed and removed while the dashboard runs; their gates follow.
-        gateTimer.scheduleWithFixedDelay({ runCatching { syncGates(); syncMulticast() } }, 5, 5, java.util.concurrent.TimeUnit.SECONDS)
+        gateTimer.scheduleWithFixedDelay({ runCatching { syncGates(); syncMulticast() } }, 1, 3, java.util.concurrent.TimeUnit.SECONDS)
         // A new server certificate when the phone's address changes.
         gateTimer.scheduleWithFixedDelay({ runCatching { https?.refresh() } }, 60, 60, java.util.concurrent.TimeUnit.SECONDS)
     }
@@ -106,31 +106,66 @@ class Dashboard(private val ctx: Context) {
     // --- login gates in front of apps' admin pages (see AppGate) ----------------------------
 
     private val gates = java.util.concurrent.ConcurrentHashMap<String, AppGate>()
+    private val gateMisses = HashMap<String, Int>()
     private val gateErrors = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Apps that answer on their own port themselves, so no login is in front of them. */
+    private val ungated = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val gateTimer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it, "gates").apply { isDaemon = true } }
 
-    /** A gate for each installed app that has one; none for the others, so their ports stay free. */
+    /** Also when the app's own settings bind it to one of the phone's network addresses, not to all of them. */
+    private fun reachable(port: Int) = listening(port) || runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
+            .filter { it is java.net.Inet4Address && !it.isLoopbackAddress }.mapNotNull { it.hostAddress }
+    }.getOrDefault(emptyList()).any { listening(port, it) }
+
+    private fun listening(port: Int, host: String = "127.0.0.1") = try {
+        java.net.Socket().use { it.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(host), port), 300); true }
+    } catch (_: java.io.IOException) { false }
+
+    /** Kept apart from the gates, so a restarted gate still counts wrong keys. */
+    private val gateAuths = java.util.concurrent.ConcurrentHashMap<String, GateAuth>()
+
+    /** The app's configuration file, only if it really is inside Alpine. */
+    private fun alpineFile(path: String): java.io.File? = runCatching {
+        val root = alpine.root.canonicalFile
+        java.io.File(root, path.trimStart('/')).canonicalFile.takeIf { it.toPath().startsWith(root.toPath()) }
+    }.getOrNull()
+
+    /**
+     * A gate takes an app's port only while the app answers on its internal one. An app whose own
+     * settings (edited by the user) keep it on its usual port is left there, working as before.
+     */
     @Synchronized private fun syncGates() {
+        if (gateTimer.isShutdown) return
         for (app in apps.catalog) {
             val spec = app.gate ?: continue
-            val want = apps.isInstalled(app)
+            val installed = apps.isInstalled(app)
+            val up = installed && listening(spec.internalPort, GateAuthCore.APP_HOST)
             val have = gates[app.id]
-            if (want && have == null) {
-                val gate = AppGate(app.name, app.port, spec.internalPort, spec.open, spec.appAuth, spec.closed, AuthSecurity.SESSION_COOKIES,
+            if (up) gateMisses.remove(app.id)
+            if (have != null && !up) {
+                val misses = (gateMisses[app.id] ?: 0) + 1
+                gateMisses[app.id] = misses
+                // A restarting app keeps its gate for a few seconds.
+                if (!installed || misses >= 3) { have.stop(); gates.remove(app.id) }
+            } else if (have == null && up) {
+                val check = spec.auth?.let { kind -> gateAuths.getOrPut(app.id) { GateAuth(kind, { spec.authFile?.let(::alpineFile) }, spec.internalPort) } }
+                val gate = AppGate(app.name, app.port, spec.internalPort, check, spec.rewriteHost, AuthSecurity.SESSION_COOKIES,
                     session = { r -> synchronized(auth) { hasSession(r) } },
-                    login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows, tls = https?.ssl)
+                    login = ::gateLogin, askCode = { twoFactor.enabled }, allowed = firewall::allows,
+                    enforce = { app.id !in cfg.gateOff }, tls = https?.ssl)
                 try {
                     gate.start()
                     gates[app.id] = gate
                     gateErrors.remove(app.id)
                 } catch (e: java.io.IOException) {
-                    // Most likely the app still holds the port from before; tried again in a moment.
-                    if (gateErrors.add(app.id)) Jobs.line("${app.name}: port ${app.port} isn't free for its login gate yet (${e.message})")
+                    gate.stop()
+                    if (gateErrors.add(app.id)) Jobs.line("${app.name}: port ${app.port} isn't free for its login gate (${e.message})")
                 }
-            } else if (!want && have != null) {
-                have.stop()
-                gates.remove(app.id)
             }
+            if (installed && !up && !gates.containsKey(app.id) && reachable(app.port)) {
+                if (ungated.add(app.id)) Jobs.line("${app.name}: its own settings keep it on port ${app.port}, without the Homedroid login")
+            } else ungated.remove(app.id)
         }
     }
 
@@ -290,17 +325,23 @@ class Dashboard(private val ctx: Context) {
         if (r.path == "/api/passkey-login" && r.method == "POST") return passkeyLogin(r)
         // A viewer session (and no admin one) may only make the read-only requests ViewerAccessCore allows.
         if (AuthSecurity.sessionTokens(r::cookie).let { t -> t.any(auth::viewerSession) && t.none(auth::session) }) return viewerRoute(r)
-        authorized(r)?.let { return it }
+        val access = authorize(r)
+        access.refusal?.let { return it }
+        // A read token answers like a viewer login: the same endpoints, the same redactions.
+        if (access.token?.scope == "read") return viewerRoute(r)
         val seg = r.path.removePrefix("/api/").split('/')
         if (seg[0] == "nodes" && seg.size >= 3) return cluster.proxy(r, seg[1], seg.drop(2)) { sessionValid(r) }
         if (seg[0] == "cluster") return clusterRoute(r, seg.drop(1))
-        return route(r)
+        val response = route(r)
+        // Tells a script author, without logging anything they sent.
+        return if (access.password) response.withHeaders(ApiTokensCore.PASSWORD_DEPRECATION) else response
     }
 
     /** Still logged in: rechecked while a forwarded terminal is open (a revoked token closes it). */
-    private fun sessionValid(r: Request) = synchronized(auth) {
-        hasSession(r) || AuthSecurity.bearer(r.headers)?.let { tokenFor(it) }
-            ?.let { ApiTokensCore.allows(it, r.method, r.path) } == true
+    private fun sessionValid(r: Request): Boolean {
+        if (synchronized(auth) { hasSession(r) }) return true
+        val bearer = AuthSecurity.bearer(r.headers) ?: return false
+        return tokenFor(bearer)?.let { ApiTokensCore.allows(it, r.method, r.path, r.query) } == true
     }
 
     private fun clusterRoute(r: Request, seg: List<String>): Response {
@@ -432,6 +473,7 @@ class Dashboard(private val ctx: Context) {
             }
             r.method == "POST" && seg == listOf("modules", "check-updates") -> checkModuleUpdates()
             r.method == "POST" && seg == listOf("modules", "update-all") -> updateAllModules(r)
+            seg.size >= 2 && seg[0] == "modules" && seg[1] == "custom" -> customModulesRoute(r, seg.drop(2))
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "export" -> exportApp(seg[1], r, peer)
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "connection" -> moduleConnection(seg[1])
             r.method == "GET" && seg.size == 3 && seg[0] == "modules" && seg[2] == "notice" -> moduleNotice(seg[1])
@@ -683,24 +725,37 @@ class Dashboard(private val ctx: Context) {
         )
     }
 
+    /** Who made a request: [refusal] if nobody allowed to, or the API [token] used ([password] is never true here). */
+    private class Access(val refusal: Response? = null, val token: ApiTokensCore.Token? = null, val password: Boolean = false)
+
+    private fun authorized(r: Request): Response? = authorize(r).refusal
+
     /**
-     * A browser session, or an API token allowed this request. The dashboard password is no longer
-     * taken as a Bearer token: scripts get their own tokens (Settings → API tokens), each with a
-     * scope and revocable on its own. Such a request is refused without checking the password, so
-     * it neither counts toward the lockout nor tells anyone whether the password was right.
+     * A browser session, or an API token allowed this request. The token is looked up once, so a
+     * revocation can't fall between checks. Tokens are 256 random bits: they are not rate limited, so a
+     * script left with an expired one can't lock its address, or the account, out of logging in. The
+     * dashboard password is not taken as a Bearer token: it would get round two-factor login, and
+     * scripts get their own tokens (Settings → API tokens).
      */
-    private fun authorized(r: Request): Response? = synchronized(auth) {
-        if (hasSession(r)) return null
-        val bearer = AuthSecurity.bearer(r.headers) ?: return Response.error(401, "log in first")
-        if (!bearer.startsWith(ApiTokensCore.PREFIX)) return Response.error(401,
-            "The dashboard password is no longer accepted as a Bearer token. Make an API token under Settings → API tokens and send that instead.")
-        var token: ApiTokensCore.Token? = null
-        val result = auth.password(r.client) { tokenFor(bearer).also { token = it } != null }
-        if (result.retrySeconds > 0) noteLogin(r, result)
-        val t = token ?: return if (result.retrySeconds > 0) authError(result) else Response.error(401, "Unknown, revoked or expired API token")
-        if (!ApiTokensCore.allows(t, r.method, r.path)) return Response.error(403,
-            if (t.scope == "read") "This API token can only read" else "API tokens can't manage API tokens or two-factor login; use the dashboard")
-        null
+    private fun authorize(r: Request): Access {
+        if (synchronized(auth) { hasSession(r) }) return Access()
+        val bearer = AuthSecurity.bearer(r.headers) ?: return Access(Response.error(401, "log in first"))
+        val token = tokenFor(bearer)
+        if (token != null) {
+            if (ApiTokensCore.allows(token, r.method, r.path, r.query)) return Access(token = token)
+            return Access(Response.error(403,
+                if (token.scope == "read") "This API token can only read the overview, status and settings, like a viewer login"
+                else "API tokens can't manage API tokens, two-factor login or passkeys; use the dashboard"))
+        }
+        if (!bearer.startsWith(ApiTokensCore.PREFIX)) return Access(Response.error(401,
+            "The dashboard password is no longer accepted as a Bearer token. Make an API token under Settings → API tokens and send that instead."))
+        return Access(Response.error(401, "Unknown, revoked or expired API token"))
+    }
+
+    /** When a script last sent the password as a Bearer token, for the notice under Settings → API tokens. */
+    private fun notePasswordBearer() {
+        val now = System.currentTimeMillis()
+        if (now - cfg.passwordBearerUsed >= ApiTokensCore.LAST_USED_EVERY_MS) cfg.passwordBearerUsed = now
     }
 
     /** The live API token [bearer] is, noting when it was last used; null otherwise. */
@@ -715,30 +770,37 @@ class Dashboard(private val ctx: Context) {
     private val apiTokensLock = Any()
 
     /** Listing, making and revoking API tokens: only from a logged-in browser on this phone. */
-    private fun tokensRoute(r: Request, seg: List<String>, peer: Peer?): Response = synchronized(apiTokensLock) {
-        if (peer != null || !hasSession(r)) return Response.error(403, "Manage API tokens from the dashboard on this phone")
-        val now = System.currentTimeMillis()
-        val tokens = ApiTokensCore.parse(cfg.apiTokens)
-        fun list(l: List<ApiTokensCore.Token>) = JSONObject().put("tokens", jsonArray(l.sortedByDescending { it.created }.map { it.toPublic(now) }))
-        return when {
-            r.method == "GET" && seg.isEmpty() -> Response.json(list(tokens))
-            r.method == "POST" && seg.isEmpty() -> {
-                val b = r.json()
-                val created = ApiTokensCore.create(tokens, b.optString("name"), b.optString("scope"), b.optInt("days", 0), now)
-                    .getOrElse { return Response.error(400, it.message ?: "Invalid token") }
-                cfg.apiTokens = ApiTokensCore.serialize(created.tokens)
-                Events.emit("token.created", "API token \"${created.token.name}\" was made",
-                    "It can ${if (created.token.scope == "read") "read" else "do everything (admin)"}. Revoke it under Settings → API tokens if that wasn't you.", created.token.id)
-                // The only time the token is ever sent.
-                Response.json(list(created.tokens).put("token", created.secret).put("id", created.token.id))
+    private fun tokensRoute(r: Request, seg: List<String>, peer: Peer?): Response {
+        // Checked before taking the token lock: the two locks are never held together.
+        if (peer != null || !synchronized(auth) { hasSession(r) }) {
+            return Response.error(403, "Manage API tokens from the dashboard on this phone")
+        }
+        val body = if (r.method == "POST") r.json() else JSONObject()
+        return synchronized(apiTokensLock) {
+            val now = System.currentTimeMillis()
+            val tokens = ApiTokensCore.parse(cfg.apiTokens)
+            fun list(l: List<ApiTokensCore.Token>) = JSONObject().put("tokens", jsonArray(l.sortedByDescending { it.created }.map { it.toPublic(now) }))
+                .put("passwordUsed", cfg.passwordBearerUsed)
+            when {
+                r.method == "GET" && seg.isEmpty() -> Response.json(list(tokens))
+                r.method == "POST" && seg.isEmpty() -> ApiTokensCore.create(tokens, body.optString("name"), body.optString("scope"),
+                    ApiTokensCore.days(body.opt("days")), now).fold(
+                    { created ->
+                        cfg.apiTokens = ApiTokensCore.serialize(created.tokens)
+                        Events.emit("token.created", "API token \"${created.token.name}\" was made",
+                            "It can ${if (created.token.scope == "read") "read" else "do everything (admin)"}. Revoke it under Settings → API tokens if that wasn't you.", created.token.id)
+                        // The only time the token is ever sent.
+                        Response.json(list(created.tokens).put("token", created.secret).put("id", created.token.id))
+                    },
+                    { Response.error(400, it.message ?: "Invalid token") },
+                )
+                r.method == "DELETE" && seg.size == 1 -> ApiTokensCore.revoke(tokens, seg[0])?.let { left ->
+                    cfg.apiTokens = ApiTokensCore.serialize(left)
+                    tokens.firstOrNull { it.id == seg[0] }?.let { Events.emit("token.revoked", "API token \"${it.name}\" was revoked", "", it.id) }
+                    Response.json(list(left))
+                } ?: Response.error(404, "No such API token")
+                else -> Response.error(404, "No such API tokens endpoint")
             }
-            r.method == "DELETE" && seg.size == 1 -> {
-                val left = ApiTokensCore.revoke(tokens, seg[0]) ?: return Response.error(404, "No such API token")
-                cfg.apiTokens = ApiTokensCore.serialize(left)
-                tokens.firstOrNull { it.id == seg[0] }?.let { Events.emit("token.revoked", "API token \"${it.name}\" was revoked", "", it.id) }
-                Response.json(list(left))
-            }
-            else -> Response.error(404, "No such API tokens endpoint")
         }
     }
 
@@ -870,6 +932,8 @@ class Dashboard(private val ctx: Context) {
                 .put("startAfterCatalog", jsonArray(a.after))
                 .put("startAfterUser", jsonArray(cfg.startAfter(a.id)))
                 .put("setupNotice", SetupNoticeCore.visible(a.setupNotice, installed, apps.dataDir(a)))
+                .put("custom", a.custom)
+            if (a.custom) o.put("image", a.images["server"] ?: "")
             var mcState: MinecraftCore.State? = null
             if (installed) {
                 AppUpdates.statusFor(ctx, apps, alpine, a)?.let { o.put("update", it.toJson()) }
@@ -895,6 +959,7 @@ class Dashboard(private val ctx: Context) {
             // real text comes from GET /api/modules/<id>/notice when the user asks for it.
             if (installed && !cfg.isDisabled(a.id)) apps.fileNotice(a, alpine.root, mask = true)?.let { o.put("notice", it).put("hasLoginNotice", true) }
             o.put("services", jsonArray(a.serviceNames))
+            if (installed && a.gate != null) o.put("gate", JSONObject().put("enabled", a.id !in cfg.gateOff).put("ungated", a.id in ungated))
             appState(o, a)
         })
         core.put(JSONObject().put("id", "camera").put("name", "IPCam")
@@ -1208,6 +1273,126 @@ class Dashboard(private val ctx: Context) {
 
     private fun minecraftApp() = apps.catalog.firstOrNull { it.id == "minecraft" && apps.isInstalled(it) }
 
+    // --- custom OCI containers ---------------------------------------------------------------
+
+    private fun customModulesRoute(r: Request, seg: List<String>): Response {
+        return when {
+        r.method == "GET" && seg.isEmpty() -> Response.json(
+            JSONObject().put("apps", jsonArray(customApps.all().map(CustomAppsCore::toEditableJson))),
+            headers = mapOf("Cache-Control" to "no-store"),
+        )
+        r.method == "POST" && seg == listOf("import") -> {
+            val body = try { r.json() } catch (_: Exception) { return Response.error(400, "Invalid request body") }
+            try {
+                val parsed = CustomAppsCore.parseImport(body.optString("text"))
+                Response.json(
+                    JSONObject()
+                        .put("config", CustomAppsCore.toEditableJson(parsed.config))
+                        .put("warnings", jsonArray(parsed.warnings.map { JSONObject().put("text", it.template).put("args", jsonArray(it.args)) })),
+                    headers = mapOf("Cache-Control" to "no-store"),
+                )
+            } catch (e: IllegalArgumentException) {
+                Response.error(400, e.message ?: "Could not parse input")
+            }
+        }
+        r.method == "POST" && seg.isEmpty() -> {
+            val body = try { r.json() } catch (_: Exception) { return Response.error(400, "Invalid request body") }
+            val installNow = body.optBoolean("install", false)
+            if (installNow && Jobs.running) return Response.error(409, "another install is running")
+            val registryPassword = if (body.has("registryPassword") && !body.isNull("registryPassword")) {
+                body.optString("registryPassword")
+            } else null
+            val created = try {
+                customApps.create(CustomAppsCore.fromJson(body), registryPassword, apps.reservedIds, takenPorts())
+            } catch (e: IllegalArgumentException) {
+                return Response.error(400, e.message ?: "Invalid custom container")
+            }
+            if (installNow) {
+                ServerService.install(ctx, CustomAppsCore.toAppDef(created))
+            }
+            Response.json(
+                JSONObject().put("ok", true).put("app", CustomAppsCore.toEditableJson(created)).put("installing", installNow),
+                headers = mapOf("Cache-Control" to "no-store"),
+            )
+        }
+        r.method == "GET" && seg.size == 1 -> {
+            val item = customApps.get(seg[0]) ?: return Response.error(404, "No custom container ${seg[0]}")
+            Response.json(CustomAppsCore.toEditableJson(item), headers = mapOf("Cache-Control" to "no-store"))
+        }
+        r.method == "PUT" && seg.size == 1 -> {
+            val id = seg[0]
+            val body = try { r.json() } catch (_: Exception) { return Response.error(400, "Invalid request body") }
+            val updateNow = body.optBoolean("updateNow", false)
+            val registryPassword = if (body.has("registryPassword") && !body.isNull("registryPassword")) {
+                body.optString("registryPassword")
+            } else null
+            val clearRegistryPassword = body.optBoolean("clearRegistryPassword", false)
+            val (previous, updated) = try {
+                customApps.update(id, CustomAppsCore.fromJson(body, existingId = id), registryPassword, clearRegistryPassword, apps.reservedIds, takenPorts())
+            } catch (_: NoSuchElementException) {
+                return Response.error(404, "No custom container $id")
+            } catch (e: IllegalArgumentException) {
+                return Response.error(400, e.message ?: "Invalid custom container")
+            }
+            val app = CustomAppsCore.toAppDef(updated)
+            val installed = apps.isInstalled(app)
+            val imageChanged = previous.image != updated.image
+            var updating = false
+            if (installed) {
+                if (imageChanged) AppUpdates.invalidate(id)
+                if (imageChanged && updateNow && !Jobs.running) {
+                    ServerService.update(ctx, app)
+                    updating = true
+                } else {
+                    // Also when the new image waits for a manual update: the other edits apply now.
+                    ServerService.reconcile(ctx)
+                }
+            }
+            Response.json(
+                JSONObject().put("ok", true).put("app", CustomAppsCore.toEditableJson(updated))
+                    .put("imageChanged", imageChanged).put("updating", updating),
+                headers = mapOf("Cache-Control" to "no-store"),
+            )
+        }
+        r.method == "DELETE" && seg.size == 1 -> {
+            val id = seg[0]
+            val existing = customApps.get(id) ?: return Response.error(404, "No custom container $id")
+            val app = CustomAppsCore.toAppDef(existing)
+            if (apps.isInstalled(app)) {
+                return Response.error(409, "Remove ${existing.name} first before deleting its definition")
+            }
+            if (Jobs.running) return Response.error(409, "another install is running")
+            try { customApps.delete(id) } catch (e: IllegalArgumentException) {
+                return Response.error(409, e.message ?: "Could not delete")
+            }
+            alpine.removeGuestHost(apps.dataDir(app))
+            for (key in app.images.keys) alpine.removeGuestHost(apps.imageDir(app, key))
+            // A later container may reuse the id: it must not inherit these choices.
+            cfg.setDisabled(id, false)
+            cfg.setStartAfter(id, emptyList())
+            cfg.setStorageDir(app, null)
+            AppUpdates.invalidate(id)
+            Response.ok()
+        }
+        else -> Response.error(404, "No such custom container endpoint")
+        }
+    }
+
+    /** Ports a custom container may not take: Homedroid's own, deployments and installed catalog apps. */
+    private fun takenPorts(): Map<Int, String> = buildMap {
+        for (a in apps.builtInCatalog) if (apps.isInstalled(a)) {
+            if (a.port > 0) put(a.port, a.name)
+            // Where the app itself listens behind its login gate.
+            a.gate?.let { put(it.internalPort, a.name) }
+        }
+        for (d in deploys.all()) put(d.port, d.name)
+        for (r in runCatching { PortForwardCore.load(File(ctx.filesDir, "port-forwards.json").readText()) }.getOrDefault(emptyList())) put(r.listenPort, r.name)
+        for (p in listOf(
+            cfg.sshPort, cfg.dashboardPort, cfg.webPort, Terminal.port(cfg.sshPort), ClusterState.PORT,
+            AiCore.PORT, AiCore.LOCAL_PORT, SolverCore.PORT,
+        )) put(p, "Homedroid")
+    }
+
     private fun moduleConnection(id: String): Response {
         val app = apps.catalog.firstOrNull { it.id == id && it.connection != null && apps.isInstalled(it) }
             ?: return Response.error(404, "No module connection details")
@@ -1227,6 +1412,11 @@ class Dashboard(private val ctx: Context) {
     }
 
     private fun moduleAction(id: String, action: String, r: Request): Response {
+        if (action == "gate-on" || action == "gate-off") {
+            if (apps.catalog.none { it.id == id && it.gate != null }) return Response.error(404, "This module has no Homedroid login")
+            cfg.gateOff = if (action == "gate-off") cfg.gateOff + id else cfg.gateOff - id
+            return Response.ok()
+        }
         if (id == "network") {
             if (action !in setOf("enable", "disable")) return Response.error(400, "Network tools can only be turned on or off")
             return network.enable(action == "enable")
@@ -1408,6 +1598,8 @@ class Dashboard(private val ctx: Context) {
         if (Jobs.running) return Response.error(409, "Another job is running on ${cluster.name}; wait for it to finish")
         if (kind == "modules") {
             val app = apps.catalog.firstOrNull { it.id == id } ?: return Response.error(404, "no module $id")
+            // The other phone may define this id differently, so its data and library can't be matched safely.
+            if (app.custom) return Response.error(409, "Custom containers can’t be moved between phones yet")
             val arch = Oci.archFor(paths.libDir)
             if (app.arches.isNotEmpty() && arch !in app.arches) return Response.error(409, "${app.name} isn't available for ${cluster.name}'s CPU ($arch)")
         } else {
@@ -1509,7 +1701,7 @@ class Dashboard(private val ctx: Context) {
         val appRoutes = if (body.has("appRoutes")) {
             val (appRouteList, error) = TailscaleServeCore.validateAppRoutes(
                 body.optJSONObject("appRoutes") ?: JSONObject(),
-                apps.installed().associate { it.id to it.port },
+                apps.installed().filter { it.port > 0 }.associate { it.id to it.port },
                 TailscaleServeCore.parseRoutes(cfg.tailscaleAppRoutes),
                 apps.installed().filter { it.authSetup != null && !AppAuth.isLoginConfigured(apps, it) }
                     .associate { it.id to it.name },
@@ -1598,6 +1790,7 @@ class Dashboard(private val ctx: Context) {
         if (password.isNotEmpty()) {
             synchronized(auth) {
                 cfg.dashboardPassword = password
+                cfg.passwordBearerUsed = 0
                 auth.revokeSessions()
                 return newSession(r)
             }

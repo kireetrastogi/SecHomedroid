@@ -32,7 +32,7 @@ class ModuleConnectionCoreTest {
         path.mkdir()
         assertNull(ModuleConnection("homedroid", "/password").password(root))
         path.delete()
-        org.junit.Assume.assumeTrue("this OS doesn't allow the test to create symbolic links", symlinkOrNull(path.toPath(), outside.toPath()) != null)
+        linkOrSkip(path.toPath(), outside.toPath())
         assertNull(ModuleConnection("homedroid", "/password").password(root))
     }
 
@@ -52,7 +52,7 @@ class ModuleConnectionCoreTest {
 
         assertNull(ModuleConnection("admin@homedroid.local", "@data/../outside-data").password(alpine, appData))
         val link = n8nDir.resolve("link")
-        org.junit.Assume.assumeTrue("this OS doesn't allow the test to create symbolic links", symlinkOrNull(link.toPath(), outside.toPath()) != null)
+        linkOrSkip(link.toPath(), outside.toPath())
         assertNull(ModuleConnection("admin@homedroid.local", "@data/n8n/link").password(alpine, appData))
     }
 }

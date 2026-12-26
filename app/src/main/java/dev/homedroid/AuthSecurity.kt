@@ -18,6 +18,17 @@ class AuthSecurity(
     /** Read-only viewer sessions live apart from [sessions], so everything that checks [session] refuses them. */
     private val viewers = state.optJSONObject("viewers") ?: JSONObject().also { state.put("viewers", it) }
 
+    /** Seconds until [peer] may try a password again; 0 if it may now. */
+    @Synchronized fun blockedSeconds(peer: String): Long {
+        val now = clock()
+        prune(now)
+        val local = peers.optJSONObject(peer)
+        val global = state.optJSONObject("global")
+        val until = maxOf(if (local != null && local.optInt("count") >= PEER_LIMIT) local.optLong("until") else 0,
+            if (global != null && global.optInt("count") >= ACCOUNT_LIMIT) global.optLong("until") else 0)
+        return if (until > now) (until - now + 999) / 1000 else 0
+    }
+
     /**
      * [verify] under the lockout: refused while [peer] or the account is locked, and counted when
      * false. A success forgets [peer]'s failures unless [final] is false: the right password with

@@ -1,6 +1,11 @@
 package dev.homedroid
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.app.PendingIntent
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -30,31 +35,54 @@ class BatteryGuard(context: Context, private val cfg: Config) {
     private val ctx: Context = context.applicationContext
     private var clock: ScheduledExecutorService? = null
 
-    private class Sent(val action: BatteryGuardCore.Action, val at: Long, val outcome: BatteryGuardCore.Outcome)
+    private class Sent(val action: BatteryGuardCore.Action, val at: Long, val outcome: BatteryGuardCore.Outcome, val again: Boolean = false)
     /** Guards the saved settings, [generation] and [last]. */
     private val lock = Any()
     /** Counts saves, so the result of a request made with older settings is not recorded over newer ones. */
     private var generation = 0
     private var last: Sent? = null
-    /** When the guard first wanted the charger on and the phone wasn't charging; only the clock thread uses it. */
-    private var onSince: Long? = null
-
-    /** A notification that the phone isn't getting power (the hub repeats it at most hourly). */
-    private fun warn(w: BatteryGuardCore.Warning, level: Int) {
-        val (title, body) = when (w) {
-            BatteryGuardCore.Warning.CRITICAL -> "Battery at $level% and not charging" to
-                "Battery guard can't get the charger on. Check the smart plug and the charger now, or the phone will switch off and take the server with it."
-            BatteryGuardCore.Warning.NOT_CHARGING -> "Charging hasn't resumed" to
-                "Battery guard asked the plug to switch on ${BatteryGuardCore.WARN_AFTER_MS / 60_000} minutes ago and the phone still isn't charging ($level%). Check that the plug answers and the charger has power."
-        }
-        Jobs.line("Battery guard: $title")
-        Events.emit("battery.guard", title, body, w.id)
-    }
-
     /** Root control: whether charging is allowed as last written (null: not known). Under [lock]. */
     private var allowed: Boolean? = null
     /** The detected control file, "" when the phone has none; null until looked (and again when root is off). Under [lock]. */
     private var controlFile: String? = null
+
+    /** Since when the guard has wanted the charger on without the phone charging; only the clock thread uses these. */
+    private var onSince: Long? = null
+    private var warned: BatteryGuardCore.Warning? = null
+    private var warnedAt = 0L
+
+    /** A notification that the phone isn't getting power, repeated at most hourly; cleared once it charges. */
+    private fun warn(w: BatteryGuardCore.Warning?, level: Int, now: Long) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (w == null) {
+            // Unconditionally: a warning shown before the app restarted is still on screen.
+            nm.cancel(NOTIFICATION_ID)
+            warned = null
+            return
+        }
+        if (!BatteryGuardCore.shouldNotify(w, warned, warnedAt, now)) return
+        warned = w; warnedAt = now
+        val (title, body) = when (w) {
+            BatteryGuardCore.Warning.CRITICAL -> ctx.getString(R.string.battery_guard_critical_title, level) to
+                ctx.getString(R.string.battery_guard_critical_body)
+            BatteryGuardCore.Warning.NOT_CHARGING -> ctx.getString(R.string.battery_guard_not_charging_title) to
+                ctx.getString(R.string.battery_guard_not_charging_body, (BatteryGuardCore.WARN_AFTER_MS / 60_000).toInt(), level)
+        }
+        Jobs.line("Battery guard: " + if (w == BatteryGuardCore.Warning.CRITICAL) "battery at $level% and not charging" else "charging hasn't resumed ($level%)")
+        // Also to the notification hub, which can pass it on (ntfy, Telegram, a webhook).
+        Events.emit("battery.guard", title, body, w.id)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.battery_guard_channel), NotificationManager.IMPORTANCE_HIGH))
+        val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val tap = open?.let { PendingIntent.getActivity(ctx, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) }
+        nm.notify(NOTIFICATION_ID, Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .apply { tap?.let { setContentIntent(it) } }
+            .setAutoCancel(true)
+            .build())
+    }
 
     @Synchronized fun start() {
         instance = this
@@ -155,21 +183,20 @@ class BatteryGuard(context: Context, private val cfg: Config) {
 
     private fun tick() {
         try {
-            if (!cfg.batteryGuardEnabled) { onSince = null; return }
+            if (!cfg.batteryGuardEnabled) { onSince = null; warn(null, 0, 0); return }
             val s = synchronized(lock) { settings() }
             if (!s.configured) return
             val d = Device(ctx)
             val now = System.currentTimeMillis()
             // With root control only the low-battery warning applies: the not-charging one is about the plug.
-            if (s.root) { onSince = null; BatteryGuardCore.warning(d.batteryPercent, d.charging, null, now)?.let { warn(it, d.batteryPercent) }; tickRoot(s, d.batteryPercent); return }
+            if (s.root) { onSince = null; warn(BatteryGuardCore.warning(d.batteryPercent, d.charging, null, now, s.low), d.batteryPercent, now); tickRoot(s, d.batteryPercent); return }
             val wanted = BatteryGuardCore.decide(d.batteryPercent, d.charging, s.low, s.high)
-            // Since when the charger has been wanted on without the phone charging.
             onSince = when {
                 d.charging -> null
                 wanted == BatteryGuardCore.Action.ON -> onSince ?: now
                 else -> onSince
             }
-            BatteryGuardCore.warning(d.batteryPercent, d.charging, onSince, now)?.let { warn(it, d.batteryPercent) }
+            warn(BatteryGuardCore.warning(d.batteryPercent, d.charging, onSince, now, s.low), d.batteryPercent, now)
             val action = wanted ?: return
             val before = synchronized(lock) { last }
             if (!BatteryGuardCore.due(action, before?.action, before?.at ?: 0, System.currentTimeMillis())) return
@@ -188,17 +215,24 @@ class BatteryGuard(context: Context, private val cfg: Config) {
         if (file.isEmpty()) return
         val control = BatteryGuardCore.CHARGE_CONTROLS.first { it.path == file }
         val (known, made) = synchronized(lock) { allowed to generation }
-        val action = BatteryGuardCore.decideRoot(level, known, s.low, s.high) ?: return
+        val due = BatteryGuardCore.decideRoot(level, known, s.low, s.high)
+        // Some drivers (sm8150_bms on Pixel 4 XL) reset the control to "charge" on USB replug, so
+        // while we hold a stop the file is read back. A failed read or an unknown format changes nothing.
+        val again = due == null && known == false && Root.get(ctx).run(BatteryGuardCore.readScript(control)).let {
+            it.code == 0 && BatteryGuardCore.stopWasUndone(level, known, BatteryGuardCore.parseControl(control, it.output), s.low)
+        }
+        val action = due ?: if (again) BatteryGuardCore.Action.OFF else return
         val before = synchronized(lock) { last }
-        val sent = Sent(action, System.currentTimeMillis(), BatteryGuardCore.writeOutcome(Root.get(ctx).run(BatteryGuardCore.writeScript(control, action)).code))
+        val sent = Sent(action, System.currentTimeMillis(), BatteryGuardCore.writeOutcome(Root.get(ctx).run(BatteryGuardCore.writeScript(control, action)).code), again)
         synchronized(lock) {
             // What the hardware does is recorded whatever happened to the settings meanwhile; a release
             // queued behind this tick writes "charge" after it.
             if (sent.outcome.ok) allowed = action == BatteryGuardCore.Action.ON
             if (made == generation) last = sent
         }
-        if (before?.action != action || before.outcome.ok != sent.outcome.ok)
-            Jobs.line("Battery guard: $level%, ${if (action == BatteryGuardCore.Action.OFF) "stopped" else "resumed"} charging" + if (sent.outcome.ok) "" else " (${sent.outcome.text}); trying again next minute")
+        // Logged once, not every minute, even for a control that keeps reading "charge".
+        if (before?.action != action || before.outcome.ok != sent.outcome.ok || (again && !before.again))
+            Jobs.line("Battery guard: $level%, ${if (again) "charging came back on by itself; stopped" else if (action == BatteryGuardCore.Action.OFF) "stopped" else "resumed"} charging" + if (sent.outcome.ok) "" else " (${sent.outcome.text}); trying again next minute")
     }
 
     /**
@@ -303,5 +337,7 @@ class BatteryGuard(context: Context, private val cfg: Config) {
         private const val DETECT_WAIT_S = 25L
         /** Long enough for a test to wait out one request already in flight and then make its own. */
         private const val TEST_WAIT_S = 2L * (BatteryGuardPlug.CONNECT_MS + BatteryGuardPlug.READ_MS) / 1000 + 2
+        const val CHANNEL = "battery-guard"
+        const val NOTIFICATION_ID = 4200
     }
 }

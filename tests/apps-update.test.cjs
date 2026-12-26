@@ -26,14 +26,15 @@ test('apk apps list non-empty packages matching their install script', () => {
   }
 });
 
-test('oci apps pin images by tag and digest (never :latest)', () => {
+test('oci apps pin every image by digest (never :latest)', () => {
   for (const app of catalog.filter(a => a.update.kind === 'oci')) {
     const entries = Object.entries(app.images || {});
     assert.ok(entries.length > 0, `${app.id} oci update requires non-empty images`);
     for (const [key, ref] of entries) {
       assert.ok(!ref.endsWith(':latest'), `${app.id} image "${key}" must not use :latest (${ref})`);
-      // The tag says which version it is; the digest makes it that exact image (Oci checks it).
-      assert.match(ref, /^[^@]+:[^/@]+@sha256:[0-9a-f]{64}$/, `${app.id} image "${key}" must be name:tag@sha256:<digest> (${ref})`);
+      // The digest makes it that exact image (Oci checks it); a tag in front, when the image has
+      // version tags, says which version it is.
+      assert.match(ref, /^[^@]+@sha256:[0-9a-f]{64}$/, `${app.id} image "${key}" must be pinned by digest, name[:tag]@sha256:<digest> (${ref})`);
     }
   }
 });
@@ -72,14 +73,14 @@ test('stamp apps match their single source of truth', () => {
         assert.doesNotMatch(app.install, /> "\$D\/configuration\.yaml(\.tmp)?"/, 'zigbee2mqtt must not create configuration.yaml itself');
         assert.match(app.install, /while \[ ! -s "\$D\/configuration\.yaml" \]/);
       }
-      if (app.id === 'filex') {
+      if (app.id === 'filex' || app.id === 'holyarrs') {
         const ver = /^VER=(\S+)$/m.exec(app.install)?.[1];
-        assert.equal(app.update.target, ver, 'filex update.target must match VER in install script');
-        assert.ok(app.install.includes(app.update.file), 'filex install script must write update.file');
-        assert.ok(app.arches?.length, 'filex lists the CPUs it has builds for');
+        assert.equal(app.update.target, ver, `${app.id} update.target must match VER in install script`);
+        assert.ok(app.install.includes(app.update.file), `${app.id} install script must write update.file`);
+        assert.ok(app.arches?.length, `${app.id} lists the CPUs it has builds for`);
         for (const a of app.arches) {
           const line = new RegExp(`^\\s+${archMap[a]}\\)\\s.*\\bSUM=([0-9a-f]{64})\\b`, 'm');
-          assert.ok(line.test(app.install), `filex install script pins a SHA-256 for ${a}`);
+          assert.ok(line.test(app.install), `${app.id} install script pins a SHA-256 for ${a}`);
         }
       }
       if (app.id === 'opencode') {
@@ -160,4 +161,11 @@ test('"after" lists name other catalog apps and never form a cycle', () => {
   };
   [...graph.keys()].forEach(visit);
   assert.deepEqual(catalog.find(a => a.id === 'homeassistant').after, ['mosquitto']);
+});
+
+test('the catalog never uses what is reserved for user containers', () => {
+  for (const app of catalog) {
+    assert.ok(!app.id.startsWith('custom-'), `${app.id}: ids starting with custom- belong to user containers`);
+    assert.notEqual(app.update.kind, 'oci-remote', `${app.id}: oci-remote is only for user containers`);
+  }
 });

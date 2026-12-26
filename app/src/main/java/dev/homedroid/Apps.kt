@@ -20,22 +20,27 @@ class ServiceDef(
     val env: Map<String, String>,
     val binds: List<Pair<String, String>>,
     val sysvipc: Boolean,
+    val workdir: String? = null,
+    val replaceCmdWithArgs: Boolean = false,
 )
-
-/**
- * A login gate in front of the app (see [AppGate]): the app listens on 127.0.0.1:[internalPort]
- * and Homedroid on the app's own port, letting through requests with a dashboard session and
- * those under [open] (paths the app must serve to anyone, like mail apps' auto-setup).
- * [appAuth]: the app checks every request with its own login (Home Assistant), so its pages and
- * requests carrying its tokens pass too, and a device can use the app with an app account
- * alone, never holding the dashboard password (see [GateCore.decide]); except under [closed].
- */
-class GateSpec(val internalPort: Int, val open: List<String> = emptyList(), val appAuth: Boolean = false, val closed: List<String> = emptyList())
 
 /** Declarative first-run login protection/setup driver for an app, e.g. "audiobookshelf". */
 class AuthSetupSpec(
     val kind: String,
     val dataDir: String = "",
+)
+/**
+ * A login gate in front of the app (see [AppGate]): the app listens on
+ * [GateAuthCore.APP_HOST]:[internalPort] and Homedroid on the app's own port. Without a
+ * dashboard session only a credential of the kind [auth] (see [GateAuth]) passes, checked
+ * against [authFile], the app's configuration inside Alpine. [rewriteHost]: see [AppGate].
+ */
+class GateSpec(
+    val internalPort: Int,
+    /** Null for apps without credentials of their own (Zigbee2MQTT, Matter Server): only a dashboard session passes. */
+    val auth: String? = null,
+    val authFile: String? = null,
+    val rewriteHost: Boolean = false,
 )
 
 /** How an app's updates are detected: "apk", "oci", "stamp", "pypi", or "manual". */
@@ -84,8 +89,6 @@ class AppDef(
     val openable: Boolean = true,
     /** Needs multicast on Wi-Fi (mDNS discovery, as Matter does): Android drops it unless an app holds a multicast lock. */
     val multicast: Boolean = false,
-    /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
-    val gate: GateSpec? = null,
     val authSetup: AuthSetupSpec? = null,
     /** Connection credentials for services without their own web UI. */
     val connection: ModuleConnection? = null,
@@ -95,18 +98,35 @@ class AppDef(
     val noticeFields: List<NoticeField> = emptyList(),
     /** Modules this one starts after: it waits for their [port] (see [StartOrderCore]). */
     val after: List<String> = emptyList(),
+    /** True for user-defined OCI containers persisted outside assets/apps.json. */
+    val custom: Boolean = false,
+    /** Homedroid's login in front of the app's web page; null when the app is reached directly. */
+    val gate: GateSpec? = null,
 ) {
     /** Supervisor names of this app's processes. */
     val serviceNames get() = if (services.isEmpty()) listOf(id) else services.map { "$id-${it.name}" }
 
     /** Settings key and folder name for this app's data location. */
     val storageKey get() = storageShared ?: id
-    val storageFolder get() = storageShared ?: name
+    /** A custom container's name is free text, so its library folder is named by id instead. */
+    val storageFolder get() = storageShared ?: if (custom) id else name
 }
 
-/** The app directory: what can be installed, and what is. */
+/** The app directory: built-in catalog apps plus user-defined custom OCI containers. */
 class Apps(ctx: Context, private val paths: Paths) {
-    val catalog: List<AppDef> = ctx.assets.open("apps.json").bufferedReader().use { parse(it.readText()) }
+    private val appCtx: Context = ctx.applicationContext
+    val builtInCatalog: List<AppDef> = appCtx.assets.open("apps.json").bufferedReader().use { parse(it.readText()) }
+    private val customApps = CustomApps(appCtx)
+
+    /** Built-in catalog merged with current user-defined containers (re-read when custom-apps.json changes). */
+    val catalog: List<AppDef>
+        get() {
+            val custom = customApps.all()
+            return if (custom.isEmpty()) builtInCatalog else builtInCatalog + custom.map(CustomAppsCore::toAppDef)
+        }
+
+    /** IDs reserved by built-in catalog apps and built-in non-catalog modules. */
+    val reservedIds: Set<String> get() = CustomAppsCore.RESERVED_IDS + builtInCatalog.map { it.id }
 
     private val dir = File(paths.root, "apps").also { it.mkdirs() }
 
@@ -196,20 +216,20 @@ class Apps(ctx: Context, private val paths: Paths) {
                     update = updateSpec(o.optJSONObject("update"), images),
                     openable = o.optBoolean("openable", true),
                     multicast = o.optBoolean("multicast", false),
-                    gate = o.optJSONObject("gate")?.let { g ->
-                        val internal = g.getInt("internalPort")
-                        require(internal in 1024..65535 && internal != o.getInt("port")) { "${o.getString("id")}: gate.internalPort must be another port above 1023" }
-                        val open = g.optJSONArray("open")?.strings().orEmpty()
-                        require(open.all { it.startsWith("/") && !it.startsWith(GateCore.PREFIX) }) { "${o.getString("id")}: gate.open paths start with /" }
-                        val closed = g.optJSONArray("closed")?.strings().orEmpty()
-                        require(closed.all { it.startsWith("/") }) { "${o.getString("id")}: gate.closed paths start with /" }
-                        GateSpec(internal, open, g.optBoolean("appAuth", false), closed)
-                    },
                     authSetup = authSetupSpec(o.optJSONObject("authSetup")),
                     setupNotice = o.optBoolean("setupNotice", false),
                     after = o.optJSONArray("after")?.strings().orEmpty(),
                     connection = o.optJSONObject("connection")?.let { connection ->
                         ModuleConnection(connection.getString("username"), connection.getString("passwordFile"))
+                    },
+                    gate = o.optJSONObject("gate")?.let { g ->
+                        val internal = g.getInt("internalPort")
+                        require(internal in 1024..65535 && internal != o.getInt("port")) { "${o.getString("id")}: gate.internalPort must be another port above 1023" }
+                        val auth = g.optString("auth").ifEmpty { null }
+                        val file = g.optString("authFile").ifEmpty { null }
+                        require((auth == null && file == null) ||
+                            (auth in GateAuthCore.KINDS && file != null && file.startsWith("/") && ".." !in file.split('/'))) { "${o.getString("id")}: unknown gate.auth or gate.authFile" }
+                        GateSpec(internal, auth, file, g.optBoolean("rewriteHost", false))
                     },
                 )
             }

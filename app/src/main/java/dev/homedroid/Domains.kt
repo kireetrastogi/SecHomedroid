@@ -467,7 +467,7 @@ class Domains(
         DomainsCore.pendingLoginBlock(t, blockedApps)?.let { return it }
         return when (t.optString("type")) {
             "deploy" -> deploys.get(t.optString("id"))?.let { Upstream.Proxy(it.port) } ?: Upstream.Missing("The deployment ${t.optString("id")} no longer exists")
-            "app" -> apps.catalog.firstOrNull { it.id == t.optString("id") }?.let { DomainsCore.proxy(it.port) } ?: Upstream.Missing("Unknown app")
+            "app" -> apps.catalog.firstOrNull { it.id == t.optString("id") && it.port > 0 }?.let { DomainsCore.proxy(it.port) } ?: Upstream.Missing("Unknown app")
             "static" -> Upstream.Static(File(paths.www, t.optString("path")).path)
             // Also rechecked here, for domains saved before a port was refused.
             "port" -> DomainsCore.proxy(t.optInt("port"))

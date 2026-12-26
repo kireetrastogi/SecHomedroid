@@ -491,7 +491,7 @@ test('fireshare keeps its connection credentials out of polled status and serves
   assert.deepEqual(connection.data, {port: 8010, username: 'admin', password: 'mock-default-password'});
 });
 
-test('romm runs as one card over five supervised processes', async t => {
+test('romm runs as one card over six supervised processes', async t => {
   const f = await fixture(t);
   const before = (await f.request('modules')).data.apps.find(a => a.id === 'romm');
   assert.equal(before.installed, false);
@@ -502,7 +502,7 @@ test('romm runs as one card over five supervised processes', async t => {
   await f.waitFor('job', data => !data.running);
   await f.waitFor('modules', data => data.apps.find(a => a.id === 'romm')?.state === 'running');
   const mod = (await f.request('modules')).data.apps.find(a => a.id === 'romm');
-  assert.deepEqual(mod.services, ['romm-db', 'romm-valkey', 'romm-api', 'romm-worker', 'romm-web']);
+  assert.deepEqual(mod.services, ['romm-db', 'romm-valkey', 'romm-api', 'romm-worker', 'romm-scan-worker', 'romm-web']);
   assert.equal(mod.state, 'running');
   assert.equal(mod.hasConnection, false);
   assert.equal(mod.resources.ram, '450–800 MB');
@@ -858,24 +858,6 @@ test('the dashboard explains HTTPS in Settings, with install steps for each syst
   assert.match(html, /\$\{h\.secure \|\| h\.httpsOnly \? '' : 'disabled'\}/, 'HTTPS only can only be switched on from an HTTPS page');
 });
 
-test('Home Assistant is served by the login gate, so it opens over HTTPS too', () => {
-  const catalog = JSON.parse(require('node:fs').readFileSync('app/src/main/assets/apps.json', 'utf8'));
-  const ha = catalog.find(a => a.id === 'homeassistant');
-  assert.equal(ha.port, 8123);
-  assert.equal(ha.gate.internalPort, 18123);
-  // The companion app's own login and API pass without a dashboard session; setup (onboarding) does not.
-  for (const p of ['/auth/', '/api/websocket', '/api/webhook/']) assert.ok(ha.gate.open.includes(p), p);
-  assert.ok(!ha.gate.open.some(p => p === '/' || p === '/api/' || p.startsWith('/api/onboarding') || p.startsWith('/onboarding')));
-  const run = ha.run.join('\n');
-  // 2026.12+ keeps its HTTP settings in .storage/http and reads the YAML only once, so both are set.
-  assert.match(run, /"server_host": \["127\.0\.0\.1"\], "server_port": 18123/);
-  assert.match(run, /os\.path\.join\(d, "\.storage", "http"\)/);
-  // The gate adds X-Forwarded-For: Home Assistant trusts it (and keeps any proxy of the user's) or answers 400.
-  assert.match(run, /ours = "\\nhttp:\\n  server_host: 127\.0\.0\.1\\n  server_port: 18123\\n  use_x_forwarded_for: true\\n  trusted_proxies:\\n    - 127\.0\.0\.1\\n"/);
-  assert.match(run, /c\["trusted_proxies"\] = proxies \+ \["127\.0\.0\.1"\]/);
-  assert.match(run, /exec \/opt\/homeassistant\/bin\/hass --config \/var\/lib\/homeassistant$/);
-});
-
 test('Open links use https:// only for apps whose port answers it, and only when the page itself is HTTPS', async t => {
   const f = await fixture(t);
   const apps = (await f.request('modules')).data.apps;
@@ -890,6 +872,20 @@ test('Open links use https:// only for apps whose port answers it, and only when
   assert.equal(make('http:')(8384, true), 'http://192.168.1.82:8384');
   assert.match(html, /href="\$\{appUrl\(x\.port, x\.https\)\}"/);
   assert.match(html, /href="\$\{appUrl\(o\.port, o\.https\)\}"/);
+});
+
+test('Navidrome exposes its own music library and first-admin warning after install', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.request('files/navidrome')).status, 404);
+  assert.equal((await f.request('modules/navidrome/install', 'POST')).status, 200);
+  await f.waitFor('job', data => !data.running);
+  const app = (await f.request('modules')).data.apps.find(a => a.id === 'navidrome');
+  assert.equal(app.port, 4533);
+  assert.equal(app.setupNotice, true);
+  assert.equal(app.storageLabel, 'Music library');
+  assert.deepEqual(app.sharedWith, []);
+  assert.deepEqual(app.services, ['navidrome-server']);
+  assert.equal((await f.request('files/navidrome')).status, 200);
 });
 
 test('Audiobookshelf protects first-run setup until login is created via setup-login and resets on clear', async t => {
@@ -973,6 +969,16 @@ test('mock marks aria2 as not openable before and after install', async t => {
   assert.equal(after.installed, true);
   assert.equal(after.openable, false);
   assert.ok(['starting', 'running'].includes(after.state));
+});
+
+test('the dashboard shows API tokens in Settings: made once, copied, revoked', () => {
+  const html = require('node:fs').readFileSync('app/src/main/assets/dashboard.html', 'utf8');
+  assert.match(html, /<h2>API tokens<\/h2>[\s\S]*id="apiTokenForm"/);
+  assert.match(html, /<option value="read">Read only<\/option><option value="admin">/);
+  assert.match(html, /api\('tokens', \{local: true\}\)/, 'always this phone: tokens are managed where you are logged in');
+  assert.match(html, /copyLine\(r\.token, 'Token copied'\)/, 'the new token is offered once to copy');
+  assert.match(html, /async revokeApiToken\(b\) \{[\s\S]*?danger: true[\s\S]*?method: 'DELETE'/, 'revoking asks first');
+  assert.match(html, /function renderSettings\(\) \{\r?\n  renderUpdate\(\);\r?\n  renderApiTokens\(\);/);
 });
 
 test('the Cloudflare solver module can be turned on and off like the other built-in modules', async t => {
@@ -1229,4 +1235,18 @@ test('start order: modules list shows catalog and user "start after"; saving val
   assert.match(JSON.stringify(cycle.data), /already starts after/);
   assert.equal((await bad('homeassistant', {after: []})).status, 200);
   assert.deepEqual((await app('homeassistant')).startAfterUser, []);
+});
+
+test('the Homedroid login of a gated module can be turned off and on; others have none', async t => {
+  const f = await fixture(t);
+  const find = async id => (await f.request('modules')).data.apps.find(a => a.id === id);
+  await f.request('modules/syncthing/install', 'POST');
+  while ((await f.request('job')).data.running) await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual((await find('syncthing')).gate, {enabled: true, ungated: false});
+  assert.equal((await f.request('modules/syncthing/gate-off', 'POST')).status, 200);
+  assert.equal((await find('syncthing')).gate.enabled, false);
+  assert.equal((await f.request('modules/syncthing/gate-on', 'POST')).status, 200);
+  assert.equal((await find('syncthing')).gate.enabled, true);
+  assert.equal((await f.request('modules/jellyfin/gate-off', 'POST')).status, 404);
+  assert.equal((await f.request('modules/stalwart/gate-off', 'POST')).status, 404, 'the mail server keeps its own login only');
 });

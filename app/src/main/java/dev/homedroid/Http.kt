@@ -48,6 +48,7 @@ class Request(
     val target: String = path,
     /** Arrived over TLS (the cluster port, or the dashboard's HTTPS port). */
     val secure: Boolean = false,
+    val version: String = "HTTP/1.1",
 ) {
     /** The client headers that name an address, as this listener may use them for [client]. */
     val addressHeaders: Map<String, String> get() = if (trustForwarded) headers else emptyMap()
@@ -111,7 +112,7 @@ class Request(
         consumed = true
     }
 
-    fun json(max: Int = MAX_BODY) = bodyUpTo(max).let { JSONObject(if (it.isEmpty()) "{}" else String(it)) }
+    fun json(max: Int = MAX_BODY) = bodyUpTo(max).let { SafeJson.parse(if (it.isEmpty()) "{}" else String(it)) }
 
     fun cookie(name: String): String? = headers["cookie"]?.split(';')
         ?.map { it.trim().split('=', limit = 2) }
@@ -139,8 +140,12 @@ class Response(
      * Writes the whole response itself, status line included, and may keep reading the client
      * (a proxied WebSocket). [status], [body] and [headers] are then unused. See [AppGate].
      */
-    val raw: ((InputStream, OutputStream) -> Unit)? = null,
+    val raw: ((Socket, InputStream, OutputStream) -> Unit)? = null,
 ) {
+    /** This response with [more] headers added. */
+    fun withHeaders(more: Map<String, String>) = Response(status, body, contentType, headers + more, stream, length,
+        upgrade, upgradeAuthorized, chunked, streamAuthorized, onClose, raw)
+
     companion object {
         fun json(o: Any, status: Int = 200, headers: Map<String, String> = emptyMap()) =
             Response(status, o.toString().toByteArray(), headers = headers)
@@ -173,7 +178,8 @@ class Http(
     private val configureTls: (javax.net.ssl.SSLServerSocket) -> Unit = ClusterTls::configureServer,
     private val handler: (Request) -> Response,
 ) {
-    private val pool = ThreadPoolExecutor(threads, threads, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(32))
+    private val pool = ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, ArrayBlockingQueue(32))
+        .apply { allowCoreThreadTimeOut(true) }
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val leases = Executors.newSingleThreadScheduledExecutor()
     private var socket: ServerSocket? = null
@@ -199,8 +205,9 @@ class Http(
                 try {
                     pool.execute {
                         // An uncaught throwable on a pool thread takes down the whole app, so no
-                        // connection may end with one (but running out of memory still does).
-                        try { serve(client) } catch (e: VirtualMachineError) { throw e } catch (_: Throwable) {
+                        // connection may end with one (but running out of memory still does). A stack
+                        // overflow is only this connection's: its stack is gone once it is caught.
+                        try { serve(client) } catch (e: OutOfMemoryError) { throw e } catch (_: Throwable) {
                         } finally { clients.remove(client) }
                     }
                 } catch (_: RejectedExecutionException) {
@@ -268,8 +275,7 @@ class Http(
         // An uncaught exception on any thread would take down the whole app.
         try {
             if (response.raw != null) {
-                client.soTimeout = 0 // long polls and WebSockets; the other side's timeouts apply
-                response.raw.invoke(input, client.getOutputStream())
+                response.raw.invoke(client, input, client.getOutputStream())
             } else if (response.upgrade != null) {
                 val out = client.getOutputStream()
                 val head = StringBuilder("HTTP/1.1 101 Switching Protocols\r\n")
@@ -321,7 +327,7 @@ class Http(
         val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
             decode(it.substringBefore('=')) to decode(it.substringAfter('=', ""))
         }
-        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target, secure = secure)
+        return Request(parts[0], path, query, headers, input, length, remote, peer, trustForwarded, target, secure = secure, version = parts[2])
     }
 
     private fun readLine(input: InputStream, deadline: Long): String? {
